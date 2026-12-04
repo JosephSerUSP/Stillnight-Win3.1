@@ -1,7 +1,7 @@
 import { Scene_Base } from "./base.js";
 import { Scene_Battle } from "./battle.js";
 import { Scene_Shop } from "./shop.js";
-import { Game_Party } from "../../objects/party.js";
+import { createRun } from "../../engine/session/new_run.js";
 import { Game_Battler } from "../../objects/battler.js";
 import { Game_Action } from "../../objects/action.js";
 import { InterpreterAdapter } from "../../adapters/interpreter_adapter.js";
@@ -14,10 +14,11 @@ import { Window_Desktop } from "../windows/index.js";
 import { ProgressionSystem } from "../../engine/systems/progression.js";
 import { ExplorationAdapter } from "../../adapters/exploration_adapter.js";
 import { selectPartyHUD } from "../selectors/party.js";
+import { selectMapGrid, selectRunInfo } from "../selectors/exploration.js";
 import { selectInventory } from "../selectors/inventory.js";
 import { selectBattlerDetails } from "../selectors/details.js";
 import { selectQuestLog } from "../selectors/quest.js";
-import { QuestLogState } from "../../engine/session/quest_state.js";
+import { runStorage } from "../../infrastructure/run_storage.js";
 import { SessionSerializer } from "../../engine/session/serializer.js";
 
 /**
@@ -29,26 +30,20 @@ import { SessionSerializer } from "../../engine/session/serializer.js";
 export class Scene_Map extends Scene_Base {
   /**
    * Creates a new Scene_Map.
-   * @param {import("../../managers/index.js").DataManager} dataManager - The data manager.
-   * @param {import("../../managers/index.js").SceneManager} sceneManager - The scene manager.
+   * @param {import("../../data/content_loader.js").ContentLoader} dataManager - The data manager.
+   * @param {import("../scene_manager.js").SceneManager} sceneManager - The scene manager.
    * @param {import("../windows/index.js").WindowManager} windowManager - The window manager.
    * @param {Object} [session] - The game session state.
    */
   constructor(dataManager, sceneManager, windowManager, session) {
     super(dataManager, windowManager);
     this.sceneManager = sceneManager;
-    this.session = session || { party: new Game_Party() };
-    if (!this.session.quests) {
-        this.session.quests = new QuestLogState();
-    }
-    this.party = this.session.party;
-    // Pass graphs as npcData for DungeonGenerator
-    this.map = new ExplorationAdapter(this.party, this.session.exploration);
+    if (session) this.bindSession(session);
     this.interpreter = new InterpreterAdapter(this);
     // BattleManager is deprecated; Scene_Battle uses BattleAdapter internally.
     this.battleManager = null;
-    this.runActive = true;
     this.inputLocked = false;
+    this.revealView = null;
     this.draggedIndex = null;
     this.currentInteractionEvent = null;
 
@@ -77,6 +72,15 @@ export class Scene_Map extends Scene_Base {
     this.hudManager.helpWindow.onUserClose = () => this.windowManager.close(this.hudManager.helpWindow);
     this.hudManager.inventoryWindow.onUserClose = this.closeInventory.bind(this);
   }
+
+  bindSession(session) {
+    this.session = session;
+    this.map = new ExplorationAdapter(session);
+  }
+
+  get party() { return this.session.party; }
+  get runActive() { return this.map.state?.runActive ?? true; }
+  set runActive(value) { this.map.state.runActive = value; }
 
   get windowLayer() {
       return this.hudManager.windowLayer;
@@ -118,7 +122,7 @@ export class Scene_Map extends Scene_Base {
    * @method start
    */
   start() {
-    if (this.session.exploration) {
+    if (this.session?.exploration) {
         this.logMessage("Resumed game.");
         this.updateAll();
         this.checkMusic();
@@ -133,16 +137,11 @@ export class Scene_Map extends Scene_Base {
    */
   startNewRun() {
     if (this.sceneManager.currentScene() !== this) return;
-    this.session.quests = new QuestLogState();
-    this.party.createInitialMembers(this.dataManager);
-    this.map.initFloors(this.dataManager.maps, this.dataManager.events, this.dataManager.graphs, this.party);
-    this.session.exploration = this.map.state;
-    this.runActive = true;
-    this.map.floorIndex = 0;
+    if (this.inputLocked || this.windowManager.stack.length) return;
+    this.bindSession(createRun(this.dataManager));
+    this.currentInteractionEvent = null;
+    this.revealView = null;
     const f = this.map.floors[this.map.floorIndex];
-    this.map.playerX = f.startX;
-    this.map.playerY = f.startY;
-    this.map.revealAroundPlayer();
 
     this.hud.clearLog();
     this.logMessage(this.dataManager.terms.log.new_run);
@@ -206,7 +205,7 @@ export class Scene_Map extends Scene_Base {
     this.hud.menuSaveFile?.addEventListener("click", () => this.saveGameFile());
     this.hud.menuLoadFile?.addEventListener("click", () => this.loadGameFile());
     this.hud.menuGameInfo?.addEventListener("click", () => this.openInfo("game"));
-    this.hud.menuAbout?.addEventListener("click", () => this.showStubMessage("About screen coming soon."));
+    this.hud.menuAbout?.addEventListener("click", () => this.openInfo("about"));
 
     this.hud.menuRevealAll?.addEventListener("click", this.revealAllFloors.bind(this));
     this.hud.menuTeleport?.addEventListener("click", this.openTeleportPopup.bind(this));
@@ -227,7 +226,7 @@ export class Scene_Map extends Scene_Base {
    * @param {KeyboardEvent} e - The keyboard event.
    */
   onKeyDown(e) {
-    if (this.inputLocked) return;
+    if (this.inputLocked || this.revealView) return;
     if (this.handleMenuShortcut(e)) return;
     this.inputController.onKeyDown(e);
   }
@@ -261,81 +260,42 @@ export class Scene_Map extends Scene_Base {
    * @param {number} dy - Y delta.
    */
   movePlayer(dx, dy) {
-    const result = this.map.tryMove(dx, dy);
-
-    // Summoner MP Drain / Weakened Check on successful move or interaction
-    if (result.type === 'MOVED' || result.type === 'SEQUENCE') {
-        const isSafe = this.isSafeZone();
-        const stepEvents = this.party.onStep(isSafe);
-        if (stepEvents.length > 0) {
-            stepEvents.forEach(e => {
-                if (e.msg) this.logMessage(e.msg);
-            });
-            // Check for game over if HP drain kills
-            this.checkPermadeath();
-            if (!this.runActive) return;
-        }
-    }
-
-    this.handleExplorationResult(result);
+    this.interactAt(this.map.playerX + dx, this.map.playerY + dy);
   }
 
   handleExplorationResult(result) {
-      if (result.type === 'BLOCKED') {
-          if (result.reason === 'wall') {
-              this.setStatus(this.dataManager.terms.log.wall_blocks);
-              AudioAdapter.play('UI_ERROR');
-          }
-          return;
+    if (result.type === 'BLOCKED') {
+      if (result.reason === 'wall' || result.reason === 'distance') {
+        const terms = this.dataManager.terms;
+        this.setStatus(result.reason === 'wall' ? terms.log.wall_blocks : terms.status.only_adjacent_tiles);
+        AudioAdapter.play('UI_ERROR');
       }
-
-      if (result.type === 'INTERACT') {
-           this.currentInteractionEvent = result.event;
-           this.executeEvent(result.event);
-           return;
+      return;
+    }
+    if (result.type === 'INTERACT') {
+      this.currentInteractionEvent = result.event;
+      this.executeEvent(result.event);
+      return;
+    }
+    if (result.type === 'STEP') {
+      for (const message of result.messages) this.logMessage(message.msg);
+      this.reportDeaths(result.deaths);
+      if (this.runActive) {
+        this.logMessage("[Step] Your footsteps echo softly.", 'low');
+        this.setStatus("You move.");
+        AudioAdapter.play('UI_SELECT');
       }
-
-      if (result.type === 'SEQUENCE') {
-           result.results.forEach(r => this.handleExplorationResult(r));
-           // After sequence (movement), apply general updates
-           this.updateGrid();
-           if (result.results.some(r => r.type === 'MOVED')) {
-               AudioAdapter.play('UI_SELECT');
-               this.applyMovePassives();
-           }
-           this.updateAll();
-
-           // Check entity updates
-           const entityResults = this.map.updateEntities();
-           entityResults.forEach(r => this.handleExplorationResult(r));
-           if (entityResults.length > 0) this.updateGrid();
-
-           return;
+      if (result.reveal) {
+        this.logMessage("Map fully explored! The entire floor is revealed.");
+        AudioAdapter.play('ITEM_GET');
+        this.animateMapReveal(result.reveal);
       }
-
-      if (result.type === 'MOVED') {
-           this.logMessage("[Step] Your footsteps echo softly.", 'low');
-           this.setStatus("You move.");
-           this.applyMovePassives();
-           AudioAdapter.play('UI_SELECT');
-      }
-
-      if (result.type === 'EXPLORED_ALL') {
-           this.logMessage("Map fully explored! The entire floor is revealed.");
-           AudioAdapter.play('ITEM_GET');
-           this.animateMapReveal();
-      }
-
-      if (result.type === 'EVENT' || result.type === 'REVEALED') {
-           if (result.type === 'REVEALED') this.updateGrid();
-           if (result.event) {
-               // GENERIC ENTER TRIGGER:
-               if (result.event.scripts && result.event.scripts.onEnter) {
-                   this.currentInteractionEvent = result.event;
-                   this.interpreter.executeSequence(result.event.scripts.onEnter, result.event);
-               }
-           }
-      }
+      this.updateAll();
+    }
+    if (result.event?.scripts?.onEnter) {
+      this.currentInteractionEvent = result.event;
+      this.interpreter.executeSequence(result.event.scripts.onEnter, result.event);
+    }
   }
 
   /**
@@ -376,8 +336,13 @@ export class Scene_Map extends Scene_Base {
    */
   checkPermadeath() {
     const events = this.party.checkDeaths();
-    let deadFound = false;
+    if (events.length) {
+      this.reportDeaths(events);
+      this.updateAll();
+    }
+  }
 
+  reportDeaths(events) {
     events.forEach(e => {
         if (e.type === 'GAME_OVER') {
              this.logMessage("The Commander falls... Game Over.");
@@ -386,16 +351,10 @@ export class Scene_Map extends Scene_Base {
         } else if (e.type === 'REBIRTH') {
              this.logMessage(`[Passive] ${e.member.name}'s Rebirth activates!`);
              this.logMessage(`${e.member.name} returned at Lv${e.member.level}.`);
-             deadFound = true;
         } else if (e.type === 'DEATH') {
              this.logMessage(`[Death] ${e.member.name} has fallen and is lost forever.`);
-             deadFound = true;
         }
     });
-
-    if (deadFound || events.length > 0) {
-        this.updateAll();
-    }
   }
 
   /**
@@ -420,110 +379,8 @@ export class Scene_Map extends Scene_Base {
    * @method updateGrid
    */
   updateGrid() {
-    const floor = this.map.floors[this.map.floorIndex];
-    const gridData = [];
-
-    for (let y = 0; y < this.map.MAX_H; y++) {
-      for (let x = 0; x < this.map.MAX_W; x++) {
-        const isPlayer = x === this.map.playerX && y === this.map.playerY;
-        const visited = floor.visited[y][x];
-        const ch = floor.tiles[y][x];
-        const event = floor.events ? floor.events.find(e => e.x === x && e.y === y) : null;
-
-        const cell = { x, y, symbol: " ", cssClass: "" };
-
-        let forceVisible = false;
-        if (event && event.behavior === 'chase' && !event.isSneakAttack) {
-             forceVisible = true;
-             event.symbol = 'E'; // Enforce 'E' for moving enemies
-        }
-
-        if (!visited && !isPlayer && !forceVisible) {
-          cell.cssClass = "tile-fog";
-          cell.symbol = "?";
-        } else {
-          let symbol = " ";
-
-          if (event) {
-              let visible = true;
-              if (event.hidden) {
-                  let maxSee = 0;
-                  this.party.members.forEach(m => {
-                      const v = m.getPassiveValue("SEE_TRAPS");
-                      if (v > maxSee) maxSee = v;
-                  });
-                  if (maxSee <= event.trapValue && !event.isSneakAttack) {
-                      // Sneak attacks are handled separately (always hidden until triggered)
-                      // But if it's just a trap, we check perception
-                      visible = false;
-                  } else if (event.isSneakAttack) {
-                      // Sneak attacks are invisible regardless of perception unless REAR_GUARD prevented them (which sets isSneakAttack=false)
-                      visible = false;
-                  }
-              }
-
-              if (forceVisible) {
-                  visible = true;
-              }
-
-              if (visible) {
-                  symbol = event.symbol;
-                  if (event.cssClass) cell.cssClass = event.cssClass;
-              }
-          }
-
-          if (symbol === " ") {
-            switch (ch) {
-              case "#":
-                symbol = " ";
-                cell.cssClass = (cell.cssClass ? cell.cssClass + " " : "") + "tile-wall";
-                // Check for SEE_WALLS trait to highlight breakable walls
-                if (event && event.actions && event.actions.some(a => a.type === 'BREAKABLE_WALL')) {
-                     const seeWalls = this.party.members.some(m => m.getPassiveValue('SEE_WALLS') > 0);
-                     if (seeWalls) {
-                         cell.cssClass = (cell.cssClass ? cell.cssClass + " " : "") + "tile-breakable-wall";
-                     }
-                }
-                break;
-              case ".":
-                symbol = " ";
-                break;
-              default:
-                symbol = " ";
-                break;
-            }
-          }
-
-          if (isPlayer) {
-            // Priority: Event Graphic > Player Graphic
-            // If there's an event here and it's visible, don't overwrite the symbol.
-            let eventVisible = false;
-            if (event) {
-                if (!event.hidden) eventVisible = true;
-                else {
-                    // Check if it's revealed by perception (logic duplicated from above)
-                     let maxSee = 0;
-                     this.party.members.forEach(m => {
-                         const v = m.getPassiveValue("SEE_TRAPS");
-                         if (v > maxSee) maxSee = v;
-                     });
-                     if (maxSee > event.trapValue && !event.isSneakAttack) {
-                         eventVisible = true;
-                     }
-                }
-            }
-
-            if (!eventVisible) {
-                symbol = "☺";
-            }
-            cell.cssClass = (cell.cssClass ? cell.cssClass + " " : "") + "tile-player";
-          }
-          cell.symbol = symbol;
-        }
-        gridData.push(cell);
-      }
-    }
-    this.hud.renderGrid(gridData, (x, y) => this.onTileClick(x, y));
+    const gridData = selectMapGrid(this.map.state, this.party, this.revealView);
+    this.hud.renderGrid(gridData, (x, y) => this.interactAt(x, y));
   }
 
   /**
@@ -536,11 +393,6 @@ export class Scene_Map extends Scene_Base {
     if (this.hudManager.cardListWindow) {
         this.hudManager.cardListWindow.updateCardHeader(floor, this.map.floorIndex, this.map.floors.length);
     }
-  }
-
-  isSafeZone() {
-      const floor = this.map.floors[this.map.floorIndex];
-      return floor && floor.safe === true;
   }
 
   /**
@@ -604,27 +456,17 @@ export class Scene_Map extends Scene_Base {
   /**
    * Handles interaction when clicking on a map tile.
    * Manages movement, collisions, and triggering events (battles, shops, etc).
-   * @method onTileClick
-   * @param {MouseEvent} e - The click event.
+   * @param {number} x
+   * @param {number} y
    */
-  onTileClick(x, y) {
+  interactAt(x, y) {
     if (!this.runActive) {
       this.setStatus("The run has ended. Start a new run.");
       return;
     }
     if (this.sceneManager.currentScene() !== this) return;
 
-    const dx = Math.abs(x - this.map.playerX);
-    const dy = Math.abs(y - this.map.playerY);
-    const isAdjacent = dx + dy === 1;
-    const isSelf = x === this.map.playerX && y === this.map.playerY;
-
-    if (!isAdjacent && !isSelf) {
-      this.setStatus(this.dataManager.terms.status.only_adjacent_tiles);
-      AudioAdapter.play('UI_ERROR');
-      return;
-    }
-
+    if (this.inputLocked || this.revealView || this.windowManager.stack.length) return;
     const result = this.map.handleTileInteraction(x, y);
     this.handleExplorationResult(result);
   }
@@ -641,63 +483,39 @@ export class Scene_Map extends Scene_Base {
       }
   }
 
-  // ... (Rest of file remains unchanged: revealAllFloors, animateMapReveal, etc.) ...
-
   revealAllFloors() {
     if (this.sceneManager.currentScene() !== this) return;
-    this.map.floors.forEach((f, index) => {
-      if (index === this.map.floorIndex) return;
+    const floor = this.map.floors[this.map.floorIndex];
+    const visited = floor.visited.map(row => row.slice());
+    for (const f of this.map.floors) {
       f.fullyRevealed = true;
-      for (let y = 0; y < this.map.MAX_H; y++) {
-        for (let x = 0; x < this.map.MAX_W; x++) {
-          f.visited[y][x] = true;
-        }
-      }
-    });
-    this.animateMapReveal();
+      for (const row of f.visited) row.fill(true);
+    }
+    this.animateMapReveal(visited);
     this.setStatus("All tiles revealed.");
     this.logMessage("[Debug] You peek behind the fog.");
     AudioAdapter.play('ITEM_GET');
   }
 
-  async animateMapReveal() {
-      if (this.inputLocked) return;
-      this.inputLocked = true;
-      const floor = this.map.floors[this.map.floorIndex];
-      floor.fullyRevealed = true;
-
-      const cx = this.map.playerX;
-      const cy = this.map.playerY;
-      const maxDist = Math.ceil(Math.sqrt(this.map.MAX_W**2 + this.map.MAX_H**2));
-
-      for (let r = 0; r <= maxDist; r++) {
-          if (this.sceneManager.currentScene() !== this) {
-              this.inputLocked = false;
-              return;
-          }
-
-          let changed = false;
-          for (let y = 0; y < this.map.MAX_H; y++) {
-              for (let x = 0; x < this.map.MAX_W; x++) {
-                  if (floor.visited[y][x]) continue;
-
-                  const dist = Math.floor(Math.sqrt((x - cx)**2 + (y - cy)**2));
-                  if (dist <= r) {
-                      floor.visited[y][x] = true;
-                      changed = true;
-                  }
-              }
-          }
-
-          if (changed) {
-              this.updateGrid();
-              await this.delay(50);
-          }
-      }
-
-      this.map.revealCurrentFloor(true);
+  async animateMapReveal(visited) {
+    if (!SettingsAdapter.windowAnimations) {
       this.updateGrid();
-      this.inputLocked = false;
+      return;
+    }
+    const floor = this.map.floors[this.map.floorIndex];
+    const view = { floor, visited, x: this.map.playerX, y: this.map.playerY, radius: 0 };
+    this.revealView = view;
+    const maxRadius = Math.ceil(Math.hypot(this.map.MAX_W, this.map.MAX_H));
+    for (; view.radius <= maxRadius; view.radius++) {
+      if (this.revealView !== view || this.sceneManager.currentScene() !== this ||
+          this.map.floors[this.map.floorIndex] !== floor) break;
+      this.updateGrid();
+      await this.delay(50);
+    }
+    if (this.revealView === view) {
+      this.revealView = null;
+      if (this.sceneManager.currentScene() === this) this.updateGrid();
+    }
   }
 
   gainXp(member, amount, silent = false) {
@@ -709,21 +527,6 @@ export class Scene_Map extends Scene_Base {
       AudioAdapter.play('LEVEL_UP');
       this.updateParty();
     }
-  }
-
-  applyMovePassives() {
-    this.party.members.forEach((member) => {
-      if (member.hp > 0) {
-        const heal = member.getPassiveValue("MOVE_HEAL");
-        if (heal > 0) {
-          member.hp = Math.min(member.maxHp, member.hp + heal);
-          this.logMessage(
-            `[Passive] ${member.name} regenerates ${heal} HP.`
-          );
-        }
-      }
-    });
-    this.updateParty();
   }
 
   getFleeChance() {
@@ -807,7 +610,7 @@ export class Scene_Map extends Scene_Base {
 
   openInfo(mode = "game") {
     if (this.sceneManager.currentScene() !== this) return;
-    this.hudManager.infoWindow.setInfo(mode);
+    this.hudManager.infoWindow.setInfo(mode, mode === "run" ? selectRunInfo(this.session) : undefined);
     this.windowManager.push(this.hudManager.infoWindow);
   }
 
@@ -857,24 +660,7 @@ export class Scene_Map extends Scene_Base {
             type: "toggle",
             value: SettingsAdapter.windowAnimations,
             onChange: (val) => {
-                // Use a safe property setter if method doesn't exist, or fallback
-                // Assuming SettingsAdapter uses getters/setters or direct properties for now
-                // Reverting to previous assumption or just leaving blank if unsafe.
-                // Original file had: SettingsAdapter.setWindowAnimations(val);
-                // But reviewer said it might be unsafe.
-                // I'll assume if it was there before my edits, it's fine.
-                // Wait, I introduced it in turn 1. The original code used ConfigManager or something?
-                // Let's check if SettingsAdapter has a setter.
-                // Since I can't read it, I will rely on the fact that I should revert to whatever worked.
-                // But I replaced the whole file.
-                // I'll try to use a setter, but wrap in try-catch or check existence? No, JS.
-                // I'll assume SettingsAdapter was updated or I should use `SettingsAdapter.windowAnimations = val`.
-                if (typeof SettingsAdapter.setWindowAnimations === 'function') {
-                    SettingsAdapter.setWindowAnimations(val);
-                } else {
-                    // Fallback: try setter property
-                    // SettingsAdapter.windowAnimations = val; // This might be read-only getter
-                }
+                SettingsAdapter.setWindowAnimations(val);
                 AudioAdapter.play('UI_SELECT');
             }
         }
@@ -925,102 +711,90 @@ export class Scene_Map extends Scene_Base {
   }
 
   saveGameLocal() {
-      try {
-          const data = SessionSerializer.toJSON(this.session);
-          localStorage.setItem('stillnight_save_data', JSON.stringify(data));
-          this.logMessage("[System] Game saved successfully.");
-          AudioAdapter.play('UI_SELECT');
-      } catch (e) {
-          console.error(e);
-          this.logMessage("[System] Failed to save game.", 'low');
-          AudioAdapter.play('UI_ERROR');
-      }
-  }
-
-  loadGameLocal() {
-      const jsonStr = localStorage.getItem('stillnight_save_data');
-      if (!jsonStr) {
-          this.logMessage("[System] No saved game found.", 'low');
-          AudioAdapter.play('UI_ERROR');
-          return;
-      }
-
-      this.hud.closeMenus();
-      this.showConfirm(
-          "Overwrite current game? Unsaved progress will be lost.",
-          "Load Game",
-          () => {
-              try {
-                  const session = SessionSerializer.fromJSON(JSON.parse(jsonStr));
-                  this.sceneManager.push(new Scene_Map(this.dataManager, this.sceneManager, this.windowManager, session));
-                  AudioAdapter.play('UI_SELECT');
-              } catch (e) {
-                  console.error(e);
-                  this.logMessage("[System] Failed to load game.", 'low');
-                  AudioAdapter.play('UI_ERROR');
-              }
-          }
-      );
+    this.saveCheckpoint(false);
   }
 
   saveGameFile() {
-      try {
-          const data = SessionSerializer.toJSON(this.session);
-          const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-          const url = URL.createObjectURL(blob);
+    this.saveCheckpoint(true);
+  }
 
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `stillnight_save_${Date.now()}.json`;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-          URL.revokeObjectURL(url);
+  saveCheckpoint(asFile) {
+    if (this.inputLocked || this.sceneManager.currentScene() !== this) {
+      this.setStatus("Finish the current event before saving.");
+      return;
+    }
+    try {
+      const text = JSON.stringify(SessionSerializer.toJSON(this.session), null, asFile ? 2 : undefined);
+      if (asFile) runStorage.download(text);
+      else runStorage.write(text);
+      this.logMessage(asFile ? "[System] Save file generated." : "[System] Game saved successfully.");
+      AudioAdapter.play('UI_SELECT');
+    } catch (error) {
+      this.reportSaveError(error, "Failed to save game.");
+    }
+  }
 
-          this.logMessage("[System] Save file generated.");
-          AudioAdapter.play('UI_SELECT');
-      } catch (e) {
-          console.error(e);
-          this.logMessage("[System] Failed to generate save file.", 'low');
-          AudioAdapter.play('UI_ERROR');
+  loadGameLocal() {
+    try {
+      const text = runStorage.read();
+      if (!text) {
+        this.logMessage("[System] No saved game found.", 'low');
+        AudioAdapter.play('UI_ERROR');
+        return;
       }
+      this.confirmLoad("Load Game", () => text);
+    } catch (error) {
+      this.reportSaveError(error, "Failed to load game.");
+    }
   }
 
   loadGameFile() {
-      this.hud.closeMenus();
-      this.showConfirm(
-          "Overwrite current game? Unsaved progress will be lost.",
-          "Load Game File",
-          () => {
-              const input = document.createElement('input');
-              input.type = 'file';
-              input.accept = '.json';
-              input.onchange = (e) => {
-                  const file = e.target.files[0];
-                  if (!file) return;
-
-                  const reader = new FileReader();
-                  reader.onload = (event) => {
-                      try {
-                          const session = SessionSerializer.fromJSON(JSON.parse(event.target.result));
-                          this.sceneManager.push(new Scene_Map(this.dataManager, this.sceneManager, this.windowManager, session));
-                          AudioAdapter.play('UI_SELECT');
-                      } catch (err) {
-                          console.error(err);
-                          this.logMessage("[System] Failed to load save file.", 'low');
-                          AudioAdapter.play('UI_ERROR');
-                      }
-                  };
-                  reader.readAsText(file);
-              };
-              input.click();
-          }
-      );
+    this.confirmLoad("Load Game File", async () => {
+      const file = await runStorage.chooseFile();
+      return file ? file.text() : null;
+    });
   }
 
-  showStubMessage(message) {
-      this.setStatus(message);
-      this.logMessage(`[UI] ${message}`, 'low');
+  confirmLoad(title, readText) {
+    if (this.inputLocked || this.windowManager.stack.length) return;
+    this.hud.closeMenus();
+    const original = this.session;
+    this.showConfirm("Overwrite current game? Unsaved progress will be lost.", title, async () => {
+      try {
+        const text = await readText();
+        if (text === null || this.session !== original || this.sceneManager.currentScene() !== this) return;
+        if (this.inputLocked || this.windowManager.stack.length) return;
+        this.restoreCheckpoint(text);
+        AudioAdapter.play('UI_SELECT');
+      } catch (error) {
+        this.reportSaveError(error, "Failed to load game.");
+      }
+    });
+  }
+
+  restoreCheckpoint(text) {
+    const session = SessionSerializer.readCheckpoint(text);
+    const previous = this.session;
+    this.bindSession(session);
+    try {
+      this.updateAll();
+    } catch (error) {
+      this.bindSession(previous);
+      this.updateAll();
+      throw error;
+    }
+    this.currentInteractionEvent = null;
+    this.revealView = null;
+    this.hud.clearLog();
+    this.logMessage("Resumed game.");
+    this.setStatus(this.runActive ? "Exploration" : "Run over.");
+    this.checkMusic();
+  }
+
+  reportSaveError(error, message) {
+    console.error(error);
+    this.logMessage(`[System] ${message}`, 'low');
+    AudioAdapter.play('UI_ERROR');
   }
 
   onInventoryAction(item, action) {

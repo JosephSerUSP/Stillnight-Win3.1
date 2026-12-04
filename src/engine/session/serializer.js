@@ -6,6 +6,13 @@ import { BattleState } from "./battle_state.js";
 import { InterpreterState } from "./interpreter_state.js";
 import { QuestLogState } from "./quest_state.js";
 
+// Older saves could include the equipment picker's display label and previous owner.
+function restoreItem(item) {
+    if (!item || !('equippedMember' in item || 'equippedBy' in item)) return item;
+    const { equippedMember: _owner, equippedBy: _label, ...gear } = item;
+    return gear;
+}
+
 export class SessionSerializer {
     /**
      * Serializes the session state to a JSON-compatible object.
@@ -58,6 +65,30 @@ export class SessionSerializer {
         return session;
     }
 
+    // A player checkpoint must contain a playable map. The lower-level codec
+    // also handles partial sessions used by engine tools.
+    static readCheckpoint(text) {
+        const data = JSON.parse(text);
+        if (data?.version !== 1 || !Array.isArray(data.party?.slots) || !Array.isArray(data.exploration?.floors)) {
+            throw new Error("Expected a version 1 Stillnight map save.");
+        }
+        const session = this.fromJSON(data);
+        const map = session.exploration;
+        const { MAX_W, MAX_H } = map.config;
+        const inBounds = (value, limit) => Number.isInteger(value) && value >= 0 && value < limit;
+        const isGrid = grid => Array.isArray(grid) && grid.length === MAX_H &&
+            grid.every(row => Array.isArray(row) && row.length === MAX_W);
+        if (!inBounds(map.floorIndex, map.floors.length) || !inBounds(map.playerX, MAX_W) ||
+            !inBounds(map.playerY, MAX_H) || !map.floors.every(floor =>
+                isGrid(floor.tiles) && isGrid(floor.visited) && Array.isArray(floor.events))) {
+            throw new Error("The saved map is incomplete.");
+        }
+        if (data.exploration.runActive === undefined && session.party.summoner?.hp <= 0) {
+            map.runActive = false;
+        }
+        return session;
+    }
+
     // --- Party ---
 
     static serializeParty(party) {
@@ -67,6 +98,7 @@ export class SessionSerializer {
             inventory: party.inventory,
             slots: party.slots.map(s => s ? this.serializeBattler(s) : null),
             knownWords: party.knownWords || [],
+            variables: party.variables,
             storyFlags: party.storyFlags || {}
         };
     }
@@ -75,9 +107,10 @@ export class SessionSerializer {
         if (!data) return new Game_Party();
         const party = new Game_Party();
         party.gold = data.gold;
-        party.inventory = data.inventory || [];
+        party.inventory = (data.inventory || []).map(restoreItem);
         party.knownWords = data.knownWords || [];
         party.storyFlags = data.storyFlags || {};
+        party.variables = data.variables || {};
 
         party.slots = data.slots.map(s => s ? this.deserializeBattler(s) : null);
         return party;
@@ -125,7 +158,7 @@ export class SessionSerializer {
         battler._baseMaxMp = data._baseMaxMp;
         battler._baseElements = data._baseElements;
         if (data.stats) battler.stats = data.stats;
-        battler.equipmentItem = data.equipmentItem;
+        battler.equipmentItem = restoreItem(data.equipmentItem);
         battler.skills = data.skills || [];
         battler.passives = data.passives || [];
         battler.states = data.states || [];

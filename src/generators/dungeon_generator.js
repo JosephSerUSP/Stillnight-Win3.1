@@ -50,9 +50,6 @@ export class DungeonGenerator {
      */
     _populateEvents(meta, eventDefs, floorCells, npcData, party, actors) {
         const events = [];
-        // Track used cells. Start with the start position if known (usually last in floorCells for RandomWalk)
-        // For FixedLayout, floorCells might be just all dots.
-        // We will manage 'used' set manually.
         const usedSet = new Set();
 
         // Helper to check usage
@@ -70,20 +67,10 @@ export class DungeonGenerator {
         if (meta.events) {
             // 1. Process Fixed Events first
             meta.events.filter(c => c.x !== undefined && c.y !== undefined).forEach(config => {
-                 // def might be undefined if id is 'enemy' without a definition in events.json, but usually 'enemy' is a type, not an id?
-                 // Wait, events.json has { "id": "enemy", "type": "enemy" }?
-                 // Usually eventDefs comes from data/events.json.
-                 // Let's handle the case where def is missing but we can infer type?
-                 // No, strict dependency on eventDefs.
-                 let def = eventDefs.find((e) => e.id === config.id);
-                 if (!def) {
-                      // Fallback for special IDs like 'stairs' if not in events.json?
-                      // 'stairs' is in events.json usually.
-                      // If config.id is 'enemy', checking if there's an event named 'enemy'.
-                      return;
-                 }
+                 const def = eventDefs.find(e => e.id === config.id);
+                 if (!def) return;
 
-                 const eventData = this._createEventData(def, config, npcData, party, actors);
+                 const eventData = this._createEventData(def, config, npcData, party, actors, meta.encounters);
                  events.push(new Game_Event(config.x, config.y, eventData));
                  markUsed(config.x, config.y);
             });
@@ -103,7 +90,7 @@ export class DungeonGenerator {
                 for (let i = 0; i < count; i++) {
                     const pos = pickCell();
                     if (pos) {
-                        const eventData = this._createEventData(def, config, npcData, party, actors);
+                        const eventData = this._createEventData(def, config, npcData, party, actors, meta.encounters);
                         events.push(new Game_Event(pos[0], pos[1], eventData));
                         markUsed(pos[0], pos[1]);
                     }
@@ -113,7 +100,7 @@ export class DungeonGenerator {
         return events;
     }
 
-    _createEventData(def, config, npcData, party, actors) {
+    _createEventData(def, config, npcData, party, actors, floorEncounters) {
         const eventData = { ...def, ...config };
 
         // Special handling for NPC dynamic data
@@ -132,18 +119,9 @@ export class DungeonGenerator {
 
         // Determine Encounter and Sneak Attack for Battle events or Enemies
         if (def.type === 'enemy' || config.id === 'enemy' || def.id === 'enemy') {
-            // 1. Resolve Encounter
-            if (config.encounters) {
-                eventData.encounterData = pickWeighted(config.encounters);
-            } else if (config.encounterData) {
-                // Already set
-            }
-             else {
-                 // Fallback to meta encounters - handled by caller?
-                 // Actually we can't easily access 'meta' here unless we pass it specifically to this helper
-                 // or ensure config has it merged.
-                 // For now, assume config has it or we missed it.
-                 // Wait, random events logic in _populateEvents loop didn't merge meta.encounters.
+            const encounters = config.encounters ?? floorEncounters;
+            if (config.encounters || (!eventData.encounterData && encounters)) {
+                eventData.encounterData = pickWeighted(encounters);
             }
 
             // 2. Initiative Check (Sneak Attack)
@@ -265,33 +243,7 @@ export class RandomWalkGenerator extends DungeonGenerator {
             }
         }
 
-        // Pass meta.encounters down to config for random enemies if not present
-        if (meta.events) {
-            meta.events.forEach(e => {
-                if (!e.encounters && meta.encounters) {
-                    e.encounters = meta.encounters;
-                }
-            });
-        }
-
-        // Start position is the last cell generated
         const startPos = floorCells[floorCells.length - 1];
-        // Mark start as used? _populateEvents does its own tracking.
-        // But we want to ensure we don't spawn on top of start if possible?
-        // Actually, start position is just where player spawns.
-        // For random walk, it's safer to exclude startPos from spawn candidates if we want.
-        // The previous code did: const used = [...floorCells.slice(-1)];
-        // Let's replicate that logic in _populateEvents or here?
-        // I'll filter floorCells passed to _populateEvents to exclude startPos if desired,
-        // OR just pass startPos as 'used' in a more robust way?
-        // _populateEvents now manages 'usedSet'.
-        // I'll rely on luck or just let it spawn there?
-        // Better: Pre-seed usedSet with startPos. But _populateEvents doesn't take 'usedSet'.
-        // I'll temporarily remove startPos from floorCells passed to it?
-        // Or better, let's just accept that _populateEvents handles it.
-        // Wait, I changed _populateEvents to NOT take 'used' array.
-        // I should probably manually exclude startPos.
-
         const events = this._populateEvents(meta, eventDefs, floorCells.filter(c => c[0] !== startPos[0] || c[1] !== startPos[1]), npcData, party, actors);
 
         const floor = {
@@ -351,15 +303,6 @@ export class FixedLayoutGenerator extends DungeonGenerator {
                 }
             });
         });
-
-         // Pass meta.encounters down
-        if (meta.events) {
-            meta.events.forEach(e => {
-                if (!e.encounters && meta.encounters) {
-                    e.encounters = meta.encounters;
-                }
-            });
-        }
 
         // Exclude start pos from random spawns
         const spawnCells = floorCells.filter(c => c[0] !== startX || c[1] !== startY);

@@ -1,4 +1,4 @@
-import { findPath } from "../core/utils.js";
+import { advanceChaser } from "../engine/rules/exploration.js";
 
 /**
  * @class Game_Event
@@ -43,58 +43,7 @@ export class Game_Event {
    * @returns {Object|null} Result of update, e.g., { type: 'battle', event: this }.
    */
   update(map, _party) {
-      if (this.behavior === 'chase' && !this.hidden) {
-          const dx = map.playerX - this.x;
-          const dy = map.playerY - this.y;
-          const dist = Math.abs(dx) + Math.abs(dy);
-
-          // Aggro range check (e.g., 8 tiles)
-          if (dist > 0 && dist < 12) {
-              const start = { x: this.x, y: this.y };
-              const end = { x: map.playerX, y: map.playerY };
-              const floor = map.floors[map.floorIndex];
-
-              const isWalkable = (x, y) => {
-                  // Walls are blocked
-                  if (floor.tiles[y][x] === '#') return false;
-
-                  // Check events
-                  const event = floor.events.find(e => e.x === x && e.y === y && e !== this);
-                  if (event) {
-                      // Use explicit obstacle property
-                      if (event.isObstacle) return false;
-
-                      // If not explicitly an obstacle, it is passable.
-                      return true;
-                  }
-
-                  return true;
-              };
-
-              const path = findPath(map.MAX_W, map.MAX_H, isWalkable, start, end);
-
-              if (path.length > 1) {
-                  const nextStep = path[1];
-                  const isPlayer = (nextStep.x === map.playerX && nextStep.y === map.playerY);
-                  if (isPlayer) {
-                      return null;
-                  }
-
-                  const targetEvent = floor.events.find(e => e.x === nextStep.x && e.y === nextStep.y && e !== this);
-
-                  if (!targetEvent) {
-                      this.x = nextStep.x;
-                      this.y = nextStep.y;
-                  } else {
-                      // Check passability
-                      if (!targetEvent.isObstacle) {
-                          this.x = nextStep.x;
-                          this.y = nextStep.y;
-                      }
-                  }
-              }
-          }
-      }
+      advanceChaser(this, map.floors[map.floorIndex], map.playerX, map.playerY);
       return null;
   }
 }

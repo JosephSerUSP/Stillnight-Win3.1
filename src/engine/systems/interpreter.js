@@ -166,7 +166,6 @@ export class InterpreterSystem {
 
         events.push({ type: 'SET_STATUS', text: "Recovered HP." });
         events.push({ type: 'PLAY_SOUND', name: 'HEAL' });
-        events.push({ type: 'APPLY_MOVE_PASSIVES' });
         events.push({ type: 'UPDATE_UI' });
         return events;
     }

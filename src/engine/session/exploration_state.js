@@ -4,6 +4,7 @@
  */
 export class ExplorationState {
   constructor() {
+    this.runActive = true;
     this.floors = [];
     this.floorIndex = 0;
     this.playerX = 0;

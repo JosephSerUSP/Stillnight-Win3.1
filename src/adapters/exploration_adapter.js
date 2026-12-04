@@ -5,17 +5,13 @@ import { ExplorationSystem } from "../engine/systems/exploration.js";
  * Implements interfaces of both Game_Map and ExplorationEngine.
  */
 export class ExplorationAdapter {
-    /**
-     * @param {import("../objects/party.js").Game_Party} party
-     * @param {import("../engine/session/exploration_state.js").ExplorationState} [state]
-     */
-    constructor(party, state = null) {
+    constructor(session) {
         this.system = new ExplorationSystem();
-        this.state = state;
-        this.party = party;
+        this.session = session;
     }
 
-    // --- Game_Map State Interface ---
+    get state() { return this.session.exploration; }
+    get party() { return this.session.party; }
 
     get floors() { return this.state ? this.state.floors : []; }
 
@@ -35,10 +31,6 @@ export class ExplorationAdapter {
     get MAX_H() { return this.state ? this.state.config.MAX_H : 19; }
 
     // --- Game_Map Logic Interface ---
-
-    initFloors(mapData, eventDefs, npcData, party, actors) {
-        this.state = this.system.createSession(mapData, { eventDefs, npcData, party, actors });
-    }
 
     revealAroundPlayer(radius = 1) {
         if(this.state) this.system.revealAroundPlayer(this.state, radius);
@@ -68,8 +60,4 @@ export class ExplorationAdapter {
         return this.system.interact(this.state, x, y, this.party);
     }
 
-    updateEntities() {
-         if(!this.state) return [];
-         return this.system.updateEntities(this.state, this.party);
-    }
 }
