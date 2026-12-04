@@ -100,6 +100,7 @@ export class HUDManager {
         this.optionsWindow.onUserClose = () => close(this.optionsWindow);
         this.audioWindow.onUserClose = () => close(this.audioWindow);
         this.audioPlayerWindow.onUserClose = () => close(this.audioPlayerWindow);
+        this.infoWindow.onUserClose = () => close(this.infoWindow);
         this.helpWindow.onUserClose = () => close(this.helpWindow);
         this.infoWindow.onUserClose = () => close(this.infoWindow);
         this.questWindow.onUserClose = () => close(this.questWindow);

@@ -139,6 +139,10 @@ export class Game_Party {
   createInitialMembers(dataManager) {
     const { startingParty, actors, items } = dataManager;
 
+    this.slots.fill(null);
+    this.variables = {};
+    this.storyFlags = {};
+    this.knownWords = [];
     this.gold = startingParty.getGold();
     this.inventory = startingParty.getInventory(items);
 
@@ -182,6 +186,10 @@ export class Game_Party {
     this.slots[4] = summoner;
   }
 
+  stepMpCost(isSafe) {
+      return isSafe || !this.summoner ? 0 : this.activeMembers.length;
+  }
+
   /**
    * Handles map steps. Drains MP and applies Weakened effects.
    * Directly modifies HP/MP (bypassing EffectSystem) for map mechanics.
@@ -191,21 +199,8 @@ export class Game_Party {
   onStep(isSafe = false) {
       const events = [];
 
-      // Filter out summoner for cost calculation if desired, OR keep as is.
-      // Current activeMembers now includes Summoner.
-      // Requirement: "Summoner should not participate in battle like a regular creature... but gain stats..."
-      // Map movement: Logic was "mpCostPerStep = activeCount".
-      // If Summoner is in activeMembers, count is +1.
-      // This implies the Summoner's movement also costs MP. This is consistent.
-
-      const activeCount = this.activeMembers.length;
-      if (activeCount === 0 || !this.summoner) return events;
-
-      // Drain MP (only if not safe)
-      if (!isSafe) {
-          const mpCostPerStep = activeCount; // 1 MP per active creature (including Summoner)
-          this.summoner.mp = Math.max(0, this.summoner.mp - mpCostPerStep);
-      }
+      if (!this.summoner) return events;
+      this.summoner.mp = Math.max(0, this.summoner.mp - this.stepMpCost(isSafe));
 
       // Check Weakened State
       if (this.summoner.mp === 0 && !isSafe) {
@@ -416,9 +411,12 @@ export class Game_Party {
           return { success: true, msg: `${member.name} unequipped item.` };
       } else if (item.equippedMember) {
           const otherMember = item.equippedMember;
-          const currentItem = member.equipmentItem;
-          otherMember.equipmentItem = currentItem;
-          member.equipmentItem = item;
+          const heldItem = otherMember.equipmentItem;
+          if (!heldItem || heldItem.id !== item.id || !this.slots.includes(otherMember)) {
+              return { success: false, msg: "Equipment selection has changed." };
+          }
+          otherMember.equipmentItem = member.equipmentItem;
+          member.equipmentItem = heldItem;
           return { success: true, msg: `${member.name} swapped ${item.name} with ${otherMember.name}.` };
       } else {
           if (member.equipmentItem) {

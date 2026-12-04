@@ -34,12 +34,16 @@ jobs:
       - name: Verify deterministic golden logs
         run: npm run harness
 
+      - name: Verify exploration turns and checkpoint compatibility
+        run: node --test tests/exploration_turns.node.js
+
       - name: Verify battle selectors
         run: node tests/test_battle_selector.js
 
   browser:
     name: Playwright browser regression suite
-    runs-on: ubuntu-latest
+    # Playwright 1.57 ships Chromium dependencies for Ubuntu 24.04.
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4

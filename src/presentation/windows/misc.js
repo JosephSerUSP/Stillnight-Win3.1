@@ -18,8 +18,8 @@ export class Window_Help extends Window_Base {
       <div class="help-section">
         <h2>Controls</h2>
         <div>• Click adjacent tiles (up/down/left/right) or use Arrow/WASD keys to move.</div>
-        <div>• Click 'Formation' to change party order.</div>
-        <div>• Click 'Inventory' to use items.</div>
+        <div>• Press F for formation, I for inventory, or Q for quests.</div>
+        <div>• Click your current tile to use its stairs or shop again.</div>
       </div>
       <div class="help-section">
         <h2>Map Legend</h2>
@@ -39,7 +39,7 @@ export class Window_Help extends Window_Base {
         <h2>Tips</h2>
         <div>• Front row deals more damage but takes more.</div>
         <div>• Back row is safer but deals less melee damage.</div>
-        <div>• You must reach the stairs to unlock the next floor permanently.</div>
+        <div>• Outside safe areas each step costs the Commander 1 MP per active member, including the Commander. At zero MP, further travel drains HP.</div>
       </div>
     `;
 
@@ -197,13 +197,28 @@ export class Window_Info extends Window_Base {
     this.setInfo("game");
   }
 
-  setInfo(mode = "game") {
-    const isRun = mode === "run";
-    this.headingEl.textContent = isRun ? "Run Info" : "Game Info";
-    this.messageEl.innerHTML = `
-      <p><strong>Version:</strong> 0.1 (work in progress)</p>
-      <p>${isRun ? "Review your current delve status and upcoming features." : "Learn about the world and meta progression planned for Stillnight."}</p>
-      <p>More detailed ${isRun ? "run" : "game"} insights will appear here soon.</p>
-    `;
+  setInfo(mode = "game", runInfo = []) {
+    let heading = "Game Info";
+    let paragraphs = [
+      "Recruit a party in Stillnight and lead it down through the floor cards.",
+      "Outside town, your active formation determines how much MP each step costs. Open Run → Info to check your supplies.",
+      "Use Game → Save Game to keep a checkpoint in this browser, or Save Game File to take it with you."
+    ];
+    if (mode === "run") {
+      heading = "Run Info";
+      paragraphs = runInfo;
+    } else if (mode === "about") {
+      heading = "About Stillnight";
+      paragraphs = [
+        "Stillnight is a party-based dungeon RPG played on a Windows 3.1-style desktop.",
+        "Each floor is a card. Your map, formation and event log share the desktop as you explore."
+      ];
+    }
+    this.headingEl.textContent = heading;
+    this.messageEl.replaceChildren(...paragraphs.map(text => {
+      const line = document.createElement('p');
+      line.textContent = text;
+      return line;
+    }));
   }
 }

@@ -108,9 +108,6 @@ export class InterpreterAdapter {
                     // Generic: Give XP to all active members
                     this.party.members.forEach(m => this.scene.gainXp(m, e.amount));
                     break;
-                case 'APPLY_MOVE_PASSIVES':
-                    this.scene.applyMovePassives();
-                    break;
                 case 'BATTLE_START':
                     // Pass full encounter data from event payload
                     this.scene.startBattle(e.x, e.y, e.encounterData, e.isSneakAttack, e.isPlayerFirstStrike);

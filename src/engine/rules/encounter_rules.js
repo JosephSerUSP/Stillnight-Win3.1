@@ -14,7 +14,7 @@ export const EncounterRules = {
      * @param {Array} actors - The list of actor data definitions.
      * @returns {Object} An object containing initiative flags (isSneakAttack, hidden, isPlayerFirstStrike).
      */
-    determineInitiative(party, eventData, actors) {
+    determineInitiative(party, eventData, actors = []) {
         const result = {};
         if (!party || !eventData) return result;
 
@@ -23,11 +23,11 @@ export const EncounterRules = {
 
         // Enemy Initiative
         let enemyInitChance = 0;
-        const get_actor_data = (id) => actors.find(a => a.id === id);
+
 
         if (eventData.encounterData && eventData.encounterData.enemies) {
             eventData.encounterData.enemies.forEach(enemyId => {
-                const enemyActorData = get_actor_data(enemyId);
+                const enemyActorData = actors.find(actor => actor.id === enemyId);
                 if (enemyActorData) {
                     const tempEnemyBattler = new Game_Battler(enemyActorData);
                     enemyInitChance += tempEnemyBattler.getPassiveValue("INITIATIVE");

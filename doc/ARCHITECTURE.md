@@ -17,11 +17,9 @@ The game **does not** rely on a central "Update Loop" for game logic.
 *   **Combat**: Driven by an `async/await` flow in `Scene_Battle` (via `BattleAdapter` and `BattleSystem`). The game waits for animations (`await delay()`) rather than counting frames in an `update()` method.
 *   **SceneManager**: While it has an `update()` method, it is primarily for global hooks. Most Scenes (`Scene_Map`) do not implement `update()`.
 
-### 2.3. Scene-Owned State
-There is **no global singleton** for the Game Party or Map state.
-*   **Pattern**: `Scene_Map` instantiates `Game_Party` and `Game_Map`.
-*   **Persistence**: When transitioning to Battle or Shop, the `Scene_Map` passes the *existing instance* of `Game_Party` to the new scene.
-*   **Implication**: State is preserved via object reference passing, not global variables.
+### 2.3. Run ownership
+
+A run owns a party, quest log and exploration state. `createRun(content)` builds them together. The map scene presents one session at a time. Battle and shop scenes receive its party by reference. Loading a checkpoint binds the desktop to the restored session. Starting a run generates fresh state from the authored content.
 
 ### 2.4. Unified Effect System
 All changes to battler state (Damage, Healing, Buffs, XP) are routed through a unified pipeline:
@@ -35,11 +33,10 @@ All changes to battler state (Damage, Healing, Buffs, XP) are routed through a u
 
 ### 3.1. Entry Point (`src/main.js`)
 The application bootstraps in `main()`:
-1.  **Instantiate Managers**: `SceneManager`, `DataManager`, `WindowManager` are created as singletons.
-2.  **Input Handling**: A global `keydown` listener is attached to `document`.
-    *   *Priority*: `WindowManager` gets first refusal (for modals).
-    *   *Delegation*: If unhandled, passes to `SceneManager.currentScene()`.
-3.  **Initial Scene**: Pushes `Scene_Boot`.
+1. Load settings, configure audio and create the content loader, scene manager and window manager.
+2. Push `Scene_Boot` to acquire authored content, populate the registry and initialize theme and audio.
+3. Read the local checkpoint if available and enter `Scene_Map`. A fresh map creates a run on start.
+4. Route keyboard input through the window manager and then the active scene.
 
 ### 3.2. Scene Lifecycle
 Scenes inherit from `Scene_Base`.
@@ -57,7 +54,7 @@ sequenceDiagram
     Main->>SM: new SceneManager()
     Main->>SM: push(new Scene_Boot)
     SM->>Boot: start()
-    Boot->>DataManager: loadData()
+    Boot->>ContentLoader: loadData()
     Boot->>SM: push(new Scene_Map)
     SM->>Map: start()
     Note over Map: Game Loop (Input Wait)
@@ -81,31 +78,26 @@ The project is transitioning to a "Hexagonal" (Ports & Adapters) architecture. C
 *   **ExplorationAdapter**: Connects `Scene_Map` to `ExplorationSystem`.
 *   **InterpreterAdapter**: Connects `Scene_Map` events to `InterpreterSystem` and handles UI side-effects (Show Text, Quest Offers).
 
-### 4.3. Infrastructure Managers (`src/managers/`)
-*   **SceneManager**: Stack-based State Machine. Delegates update loop to current scene.
-*   **WindowManager**: Visual Stack management.
-*   **DataManager**: Asset loader (JSON & JS modules) and System Initializer (Sound).
-*   **SoundManager**: Audio playback and procedural sound synthesis.
-*   **ConfigManager**: persistent settings management.
-*   **InputController**: Global input handling.
+### 4.3. Browser and presentation services
+
+`src/infrastructure/` implements settings storage, checkpoint storage and file transfer, and WebAudio/MIDI. `src/data/content_loader.js` acquires static content. Scene and window stacks live in presentation. The map input adapter translates browser keys into movement intents.
 
 ---
 
 ## 5. Game Objects
 
 ### 5.1. Game_Party (`src/objects/party.js`)
-*   **Storage**: Holds the `members` array (Instances of `Game_Battler`) and `inventory`.
+*   **Storage**: Holds the `slots` array and inventory. The `members` getter returns occupied slots.
 *   **Slots**: Fixed indices (0-3: Active, 4: Summoner, 5+: Reserve).
-*   **Ownership**: Created by `Scene_Map`, passed to `Scene_Battle`.
+*   **Ownership**: Created for a run and shared with battle and shop scenes.
 
 ### 5.2. Game_Battler (`src/objects/battler.js`)
 *   **Composition**: Combines `actorData` (Static Template) with instance state (`hp`, `level`, `equipment`).
 *   **Stats**: Calculates parameters dynamically using `TraitRules`.
 
-### 5.3. Game_Map (`src/objects/map.js`)
-*   **Grid**: 2D array of tiles.
-*   **State**: Tracks `visited` (Fog of War) and `events`.
-*   **Role**: Mostly a data container now; logic has moved to `ExplorationSystem`.
+### 5.3. Exploration state
+
+`ExplorationState` holds generated floors, their event records and visited tiles, the party position, floor progress, and run activity. `ExplorationAdapter` reads that state from the bound session. The standalone `Game_Map` used by debug tools delegates generation and fog operations to the same exploration system.
 
 ---
 
@@ -181,10 +173,18 @@ flowchart LR
 
 ## 8. Exploration System (Scene_Map)
 
-### 8.1. Grid Movement
-*   **System**: `ExplorationSystem` (`src/engine/systems/exploration.js`).
-*   **Input**: Discrete `dx, dy` inputs.
-*   **Resolution**: Returns a Sequence object (e.g., `{ type: 'SEQUENCE', results: [...] }`) containing steps like Moved, Event Triggered, Revealed, etc.
+### 8.1. A map turn
+
+Both clicks and keys submit a tile destination. The engine checks bounds, distance, walls, and visible obstacles before committing movement.
+
+| Outcome | Simulation | Presentation |
+| --- | --- | --- |
+| `BLOCKED` | Keeps position and consumes no turn | Reports the applicable movement restriction |
+| `INTERACT` | Interacts with an obstacle from the current tile | Runs its authored `onInteract` script |
+| `EVENT` | Reuses the event on the occupied tile | Runs `onEnter` again, allowing the player to reopen stairs or a shop |
+| `STEP` | Moves, reveals nearby tiles, applies step costs and checks deaths. Surviving parties regenerate once, reveal a completed floor, uncover the destination event, and advance pursuers. | Draws the resulting state, plays feedback, and dispatches the destination script once |
+
+`selectMapGrid` derives glyphs and classes from the floor, events, and party perception. The reveal animation holds a temporary mask over the completed grid. A checkpoint taken during the animation contains the fully revealed floor.
 
 ### 8.2. Event Execution
 *   **System**: `InterpreterSystem` (`src/engine/systems/interpreter.js`).
@@ -206,7 +206,8 @@ When modifying this codebase, strictly adhere to these rules:
 
 ---
 
-## 10. Transitional Architecture Notes
-*While the current implementation is functional, the following areas are in transition toward the ideal architecture:*
+## 10. Checkpoint scope
 
-*   **Logic Separation**: The migration of Battle, Exploration, and Interpreter logic to `src/engine/` is complete. The focus is now on cleaning up remaining coupling in `Game_Battler` and `DungeonGenerator`.
+The local slot, boot restore, and JSON import use the same version 1 map checkpoint reader. Generated and restored event records both use the same chase rule. Legacy saves can omit narrative variables and run activity. The reader defaults the variables to an empty object and infers a lost run when the Commander has zero HP. Older saves lack a marker for a run completed with a living Commander.
+
+Battle queues, open dialogue choices and random-number position still have separate lifetimes. See the [ownership audit](refactor.md#exploration-and-checkpoint-audit) before extending checkpoints to those systems.

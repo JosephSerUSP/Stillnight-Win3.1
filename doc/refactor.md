@@ -7,7 +7,7 @@ This document outlines the architectural refactor to create a single source of t
 * **Deterministic RNG**: implemented (`src/core/rng.js`).
 * **Engine skeleton**: implemented (`src/engine/`) with import boundaries.
 * **Battle / Exploration / Interpreter**: migrated to engine systems + adapters; legacy simulation managers deleted.
-* **Save/load**: session serialization is authoritative for runtime state.
+* **Save/load**: player checkpoints cover the party, quest log and exploration state. Battle and interpreter continuation have separate lifetimes, detailed below.
 * **Input**: browser keyboard translation is presentation-side in `InputAdapter`.
 * **Scene lifecycle**: presentation-side in `src/presentation/scene_manager.js`.
 * **Settings**: state + persistence live in `src/infrastructure/settings.js`; no runtime `ConfigManager` class remains.
@@ -21,7 +21,7 @@ See `doc/refactor-audit-2026-08.md` for the audit that reopened and drove this c
 
 ## Assessment
 
-The architectural refactor described by this plan is complete at the ownership level. Runtime simulation truth is in the engine/session model; browser infrastructure is explicit; presentation lifecycle is presentation-owned; static content acquisition is data-owned; and the historical catch-all root `src/managers/` namespace has been removed rather than preserved as a second architectural vocabulary.
+Phases 0–7 established the module boundaries. Exploration turns and checkpoints were subsequently audited through player-facing entry points (see below). Runtime simulation is organized around engine systems and the session; browser infrastructure is explicit; presentation lifecycle is presentation-owned; static content acquisition is data-owned; and the historical catch-all root `src/managers/` namespace has been removed rather than preserved as a second architectural vocabulary.
 
 The browser debug surface intentionally retains the names `window.ConfigManager` and `window.SoundManager` for existing tests. These are test-facing compatibility surfaces only. `ConfigManager` delegates directly to the settings store. `window.SoundManager` is `AudioDebug`, a wrapper over `AudioAdapter`; its historical underscore getters call explicit SoundService debug queries and reference the single infrastructure-owned caches rather than owning copies. Production `AudioAdapter` exposes only its public contract.
 
@@ -77,3 +77,22 @@ Satisfied at the source-ownership level: no source-layer compatibility manager r
 ### Executable merge gate
 
 PR CI now validates the ownership refactor rather than relying on static audit alone. The final merge head must pass source-boundary linting, the deterministic golden-log harness, the battle-selector smoke test, and the full Playwright browser regression suite. Stabilization of that suite also exposed a real duplicate-dispatch bug for hidden stepped events; the exploration system now reveals hidden event state while emitting a single gameplay `EVENT` dispatch. A green CI run on the final head is required before merge.
+
+## Exploration and checkpoint audit
+
+The baseline was `692e916`. The audit followed a generated floor through keyboard and pointer input, step costs, event dispatch, redraw, local and file saves, boot restore and restart. It also traced the live battle queue, dialogue interpreter, registry and authored encounter tables to establish what a map checkpoint can reproduce.
+
+| Finding on the baseline | Change and verification |
+| --- | --- |
+| On an unsafe floor with four active members and +1 movement regeneration, keyboard input changed Commander MP from 820 to 816 and the injured member's HP from 1 to 3. A subsequent mouse step kept MP at 816 and raised HP to 5. | Both inputs resolve through one engine step. Browser coverage checks the exact cost and one point of healing per step. Reusing the current tile advances no enemies and consumes no MP. |
+| A party already weakened at zero MP could lose HP without emitting a new state message. The scene only checked for deaths when a message existed. | Death resolution now follows every committed step. A lethal drain ends the run before the destination script or enemy movement. |
+| Drawing a pursuer wrote its display glyph into the saved event. Loading JSON stripped the event method required for its next move. The reveal animation also wrote visited tiles over time. | A pure selector projects glyphs. The engine moves plain event records and commits visibility before animation. A headless test compares the next live and restored turn. |
+| Both generators modified authored spawn entries. The debug map repeated fog, removal and generation logic and always chose the random generator. | Encounter defaults are resolved during generation. Debug and player maps use the same generator selection and engine rules. Seeded golden logs cover the original generation and battle examples. |
+| Saves dropped narrative variables and ended-run status. Restart reused roster slots, flags and learned words. Loading repeatedly pushed a new map and desktop onto the stack. | A new run builds fresh state. The existing desktop binds to the restored session. Integration tests cover restart, repeated load, boot restore and file import. |
+| The Run Info dialog promised future features. Closing it could hide the window while leaving it on the modal stack. | The dialog reads current MP, step cost and card discovery from the session. Its Close button returns input to the map. |
+| Equipment transfers stored the picker’s entire decorated item, including a reference to its former owner. Repeated transfers could make later saves grow or become circular. | Transfers exchange the two actual held items. Loading older saves strips picker metadata from equipment and inventory. A round-trip test exercises both paths. |
+
+### Remaining ownership gaps
+
+- **Combat and dialogue continuation.** `Scene_Battle` constructs its own battle adapter and `InterpreterAdapter.executeSequence` creates a local execution state. The battle serializer shallow-copies a turn queue containing battler references. Supporting suspension here requires a queue that reconnects to restored participants and a resumable dialogue cursor. The current player save contract is an exploration checkpoint.
+- **Random continuation.** The seeded harness pins the RNG for tests. Player checkpoints omit the shared RNG state, so future random encounters and rewards can diverge after loading.

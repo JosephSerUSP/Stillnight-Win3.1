@@ -1,3 +1,4 @@
+import { advanceChaser, canSeeEvent, trapPerception } from "../rules/exploration.js";
 import { ExplorationState } from "../session/exploration_state.js";
 import { RandomWalkGenerator, FixedLayoutGenerator } from "../../generators/dungeon_generator.js";
 
@@ -18,11 +19,7 @@ export class ExplorationSystem {
      */
     createSession(mapData, context) {
         const state = new ExplorationState();
-        // Generate floors
-        state.floors = mapData.map((meta, i) => {
-            const generator = meta.layout ? this.fixedGenerator : this.randomGenerator;
-            return generator.generate(meta, i, context.eventDefs, context.npcData, context.party, context.actors);
-        });
+        state.floors = mapData.map((meta, index) => this.generateFloor(meta, index, context));
 
         if (state.floors.length > 0) {
             const f = state.floors[0];
@@ -35,108 +32,70 @@ export class ExplorationSystem {
         return state;
     }
 
+    generateFloor(meta, index, { eventDefs, npcData, party, actors }) {
+        const generator = meta.layout ? this.fixedGenerator : this.randomGenerator;
+        return generator.generate(meta, index, eventDefs, npcData, party, actors);
+    }
+
     /**
      * Attempts to move the player.
      * @param {ExplorationState} state
      * @param {number} dx
      * @param {number} dy
      * @param {import("../../objects/party.js").Game_Party} party
-     * @returns {Object} Result { type: 'SEQUENCE' | 'BLOCKED', results: [] }
+     * @returns {Object} A step, a stationary interaction, or a blocked intent.
      */
     move(state, dx, dy, party) {
-        const newX = state.playerX + dx;
-        const newY = state.playerY + dy;
-        const { MAX_W, MAX_H } = state.config;
-
-        if (newX < 0 || newX >= MAX_W || newY < 0 || newY >= MAX_H) {
-            return { type: 'BLOCKED', reason: 'bounds' };
-        }
-
-        return this.interact(state, newX, newY, party);
+        return this.interact(state, state.playerX + dx, state.playerY + dy, party);
     }
 
-    /**
-     * Handles interaction with a tile (movement target or click).
-     * @param {ExplorationState} state
-     * @param {number} x
-     * @param {number} y
-     * @param {import("../../objects/party.js").Game_Party} party
-     * @returns {Object} Result
-     */
     interact(state, x, y, party) {
+        if (!state.runActive) return { type: 'BLOCKED', reason: 'ended' };
+        const { MAX_W, MAX_H } = state.config;
+        if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= MAX_W || y >= MAX_H) {
+            return { type: 'BLOCKED', reason: 'bounds' };
+        }
+        const distance = Math.abs(x - state.playerX) + Math.abs(y - state.playerY);
+        if (distance > 1) return { type: 'BLOCKED', reason: 'distance' };
+
         const floor = state.floors[state.floorIndex];
-        const tile = floor.tiles[y][x];
-        const event = floor.events ? floor.events.find(e => e.x === x && e.y === y) : null;
-
-        // Check Event Interaction (Hidden/Traps/Walls)
-        if (event) {
-            const isHidden = this._isEventHidden(event, party);
-            if (!isHidden) {
-                // Check if obstacle (NPC, Wall, Blocking Event)
-                if (tile === '#' || event.isObstacle) {
-                    return { type: 'INTERACT', event };
-                }
-            }
+        const event = floor.events.find(e => e.x === x && e.y === y);
+        const wall = floor.tiles[y][x] === '#';
+        if (event && (wall || event.isObstacle) && canSeeEvent(event, trapPerception(party))) {
+            return { type: 'INTERACT', event };
+        }
+        if (wall) return { type: 'BLOCKED', reason: 'wall' };
+        if (distance === 0) {
+            // Let the player reopen stairs or a shop after dismissing it.
+            return event ? { type: 'EVENT', event } : { type: 'BLOCKED', reason: 'self' };
         }
 
-        if (tile === '#') {
-            return { type: 'BLOCKED', reason: 'wall' };
-        }
-
-        // Commit Movement
         state.playerX = x;
         state.playerY = y;
         this.revealAroundPlayer(state);
+        const messages = party.onStep(floor.safe === true);
+        const deaths = party.checkDeaths();
+        state.runActive = !deaths.some(death => death.type === 'GAME_OVER');
+        const result = { type: 'STEP', messages, deaths, event: null, reveal: null };
+        if (!state.runActive) return result;
 
-        const results = [];
-
-        // Auto-reveal check
-        if (this.checkFloorExploration(state)) {
-            this.revealCurrentFloor(state, false);
-            results.push({ type: 'EXPLORED_ALL' });
-        }
-
-        // Event Trigger (Stepped on). Revealing a hidden event is a state change,
-        // not a second gameplay dispatch; emit one EVENT result so onEnter runs once.
-        if (event) {
-            if (event.hidden) {
-                event.hidden = false;
+        for (const member of party.members) {
+            const heal = Math.min(member.maxHp - member.hp, member.getPassiveValue('MOVE_HEAL'));
+            if (member.hp > 0 && heal > 0) {
+                member.hp += heal;
+                messages.push({ msg: `[Passive] ${member.name} regenerates ${heal} HP.` });
             }
-            results.push({ type: 'EVENT', event });
-        } else {
-            results.push({ type: 'MOVED' });
         }
-
-        return { type: 'SEQUENCE', results };
-    }
-
-    /**
-     * Updates entities on the current floor (enemies moving).
-     * @param {ExplorationState} state
-     * @param {import("../../objects/party.js").Game_Party} party
-     * @returns {Array} List of results
-     */
-    updateEntities(state, party) {
-        const floor = state.floors[state.floorIndex];
-        const results = [];
-
-        // Let's create a facade for the map argument expected by event.update
-        const mapFacade = {
-            ...state, // Spread props (playerX, playerY, floorIndex, floors)
-            MAX_W: state.config.MAX_W,
-            MAX_H: state.config.MAX_H,
-            removeEvent: (fi, x, y) => this.removeEvent(state, fi, x, y)
-        };
-
-        if (floor.events) {
-            floor.events.forEach(event => {
-                if (event.update) {
-                    const res = event.update(mapFacade, party);
-                    if (res) results.push({ type: 'EVENT', event: res.event || event }); // Wrap collision
-                }
-            });
+        if (this.checkFloorExploration(state)) {
+            result.reveal = floor.visited.map(row => row.slice());
+            this.revealCurrentFloor(state);
         }
-        return results;
+        if (event) {
+            event.hidden = false;
+            result.event = event;
+        }
+        for (const entity of floor.events) advanceChaser(entity, floor, x, y);
+        return result;
     }
 
     removeEvent(state, floorIndex, x, y) {
@@ -199,18 +158,4 @@ export class ExplorationSystem {
         }
     }
 
-    _isEventHidden(event, party) {
-        if (!event.hidden) return false;
-
-        let maxSee = 0;
-        party.members.forEach(m => {
-            const v = m.getPassiveValue ? m.getPassiveValue("SEE_TRAPS") : 0;
-            if (v > maxSee) maxSee = v;
-        });
-
-        if (event.isSneakAttack) return true;
-        if (maxSee > (event.trapValue || 0)) return false;
-
-        return true;
-    }
 }

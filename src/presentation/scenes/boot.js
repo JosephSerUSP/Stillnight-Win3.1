@@ -4,8 +4,7 @@ import { ThemeManager } from "../managers/theme.js";
 import { AudioAdapter } from "../../adapters/audio_adapter.js";
 import { Registry } from "../../engine/data/registry.js";
 import { SessionSerializer } from "../../engine/session/serializer.js";
-import { Game_Party } from "../../objects/party.js";
-import { QuestLogState } from "../../engine/session/quest_state.js";
+import { runStorage } from "../../infrastructure/run_storage.js";
 
 /**
  * Initial composition scene: acquires content, initializes content-dependent
@@ -33,28 +32,12 @@ export class Scene_Boot extends Scene_Base {
         }
 
         let session;
-        const savedData = localStorage.getItem('stillnight_save_data');
-        if (savedData) {
-            try {
-                session = SessionSerializer.fromJSON(JSON.parse(savedData));
-            } catch (e) {
-                console.error("Failed to load save:", e);
-                session = this._createNewSession();
-            }
-        } else {
-            session = this._createNewSession();
+        try {
+            const text = runStorage.read();
+            if (text) session = SessionSerializer.readCheckpoint(text);
+        } catch (error) {
+            console.error("Failed to load save:", error);
         }
-
         this.sceneManager.push(new Scene_Map(this.contentLoader, this.sceneManager, this.windowManager, session));
-    }
-
-    _createNewSession() {
-        return {
-            party: new Game_Party(),
-            exploration: null,
-            battle: null,
-            interpreter: null,
-            quests: new QuestLogState()
-        };
     }
 }
