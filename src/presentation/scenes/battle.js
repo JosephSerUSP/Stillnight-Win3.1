@@ -7,6 +7,7 @@ import { BattleSystem } from "../../engine/systems/battle.js";
 import { BattleAdapter } from "../../adapters/battle_adapter.js";
 import { EncounterAdapter } from "../../adapters/encounter_adapter.js";
 import { Registry } from "../../engine/data/registry.js";
+import { RunSystem } from "../../engine/systems/run.js";
 import { selectBattleScreen } from "../selectors/battle.js";
 import { selectInventory } from "../selectors/inventory.js";
 import { selectPartyHUD } from "../selectors/party.js";
@@ -93,14 +94,8 @@ export class Scene_Battle extends Scene_Base {
     const floor = this.map.floors[this.map.floorIndex];
     const depth = floor.depth;
 
-    let enemies = [];
-
-    // Check for Boss Floor
-    if (this.map.floorIndex === this.map.floors.length - 1) {
-        enemies.push(EncounterAdapter.createBoss(depth, this.dataManager));
-    } else {
-        enemies = EncounterAdapter.generateEnemies(floor, this.encounterData, depth, this.dataManager);
-    }
+    const enemies = EncounterAdapter.generateEnemies(floor, this.encounterData, depth, this.dataManager);
+    this.isBossBattle = enemies.some(enemy => enemy.role === 'Boss');
 
     this.battleManager.setup(enemies, this.tileX, this.tileY, this.isSneakAttack);
     this.battleBusy = false;
@@ -127,7 +122,7 @@ export class Scene_Battle extends Scene_Base {
         this.sceneManager.previous().hud.setMode("Battle");
     }
     AudioAdapter.play('BATTLE_START');
-    AudioAdapter.playMusic('battle1');
+    AudioAdapter.playMusic(this.isBossBattle ? 'event4_darkJester' : 'battle1');
 
     if (this.isPlayerFirstStrike) {
         this.resolveBattleRound(true);
@@ -371,8 +366,19 @@ export class Scene_Battle extends Scene_Base {
           this.resolveBattleRound();
       }
     } else {
-        this.battleBusy = false;
+        this.leaveDefeat();
     }
+  }
+
+  /**
+   * Returns a lost battle to the map, which closes the run.
+   */
+  leaveDefeat() {
+      const killers = this.battleManager.enemies.filter(e => e.hp > 0).map(e => e.name);
+      const map = this.sceneManager.previous();
+      this.battleBusy = false;
+      this.sceneManager.pop();
+      map.checkPermadeath([...new Set(killers)].join(' and ') || null);
   }
 
   showVictoryPopup() {
@@ -441,6 +447,7 @@ export class Scene_Battle extends Scene_Base {
 
       this.sceneManager.previous().updateAll();
       this.applyPostBattlePassives();
+      RunSystem.recordBattleWon(this.sceneManager.previous().session);
       this.sceneManager.previous().checkPermadeath();
       this.clearEnemyTileAfterBattle();
 
@@ -451,6 +458,7 @@ export class Scene_Battle extends Scene_Base {
           this.sceneManager.currentScene().setStatus("Victory.");
           this.sceneManager.currentScene().resumeMusic();
       }
+      if (this.isBossBattle) this.sceneManager.currentScene().finishRun('victory');
   }
 
   /**
@@ -527,6 +535,16 @@ export class Scene_Battle extends Scene_Base {
             }
             // -----------------------------
 
+            if (event.type === 'phase') {
+                const line = document.createElement('span');
+                line.className = 'battle-phase';
+                line.textContent = event.msg;
+                this.battleWindow.appendLog(line);
+                this.battleWindow.animateBattler(event.battler, 'shake');
+                AudioAdapter.play('BATTLE_START');
+                logged = true;
+            }
+
             if (event.msg && !logged) {
                 const isDependentResult = event.msg.startsWith('  ');
                 const priority = isDependentResult ? 'low' : undefined;
@@ -587,9 +605,6 @@ export class Scene_Battle extends Scene_Base {
                 if (event.result === 'defeat') {
                     if (this.sceneManager.previous().logMessage) {
                          this.sceneManager.previous().logMessage(this.dataManager.terms.log.party_falls);
-                    }
-                    if (this.sceneManager.previous().runActive !== undefined) {
-                         this.sceneManager.previous().runActive = false;
                     }
                 }
             }

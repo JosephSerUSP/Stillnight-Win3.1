@@ -643,5 +643,51 @@
     "spriteKey": "egg",
     "gold": 0,
     "expGrowth": 20
+  },
+  {
+    "id": "eternalWarden",
+    "name": "Eternal Warden",
+    "level": 8,
+    "role": "Boss",
+    "maxHp": 180,
+    "spriteKey": "warden",
+    "passives": [],
+    "elements": [
+      "Black"
+    ],
+    "skills": [
+      "vesperClaw",
+      "tollingBell",
+      "midnightHunger",
+      "stillnight"
+    ],
+    "phases": [
+      {
+        "hpBelow": 1,
+        "pattern": [
+          "vesperClaw",
+          "tollingBell",
+          "vesperClaw",
+          "vesperClaw"
+        ]
+      },
+      {
+        "hpBelow": 0.5,
+        "line": "The Warden sets its lantern down. Without it, the dark is allowed closer.",
+        "pattern": [
+          "midnightHunger",
+          "stillnight",
+          "vesperClaw",
+          "tollingBell"
+        ]
+      }
+    ],
+    "flavor": "It has kept this room so long that the room keeps it.",
+    "expGrowth": 10,
+    "gold": 100,
+    "evolutions": [],
+    "initialParty": false,
+    "isRecruitable": false,
+    "isEvolved": false
   }
 ]

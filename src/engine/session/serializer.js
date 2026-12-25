@@ -5,6 +5,16 @@ import { ExplorationState } from "./exploration_state.js";
 import { BattleState } from "./battle_state.js";
 import { InterpreterState } from "./interpreter_state.js";
 import { QuestLogState } from "./quest_state.js";
+import { RunRecord } from "./run_record.js";
+import { WARDEN_EVENT } from "../rules/chronicle.js";
+
+// Before the Warden had its own event, any battle on the last floor became the boss fight.
+function restoreWarden(floors) {
+    const events = floors[floors.length - 1].events;
+    if (floors.some(floor => floor.events.some(event => event.id === WARDEN_EVENT))) return;
+    const guard = events.find(event => event.type === 'enemy');
+    if (guard) guard.encounterData = { id: 'eternalWarden' };
+}
 
 // Older saves could include the equipment picker's display label and previous owner.
 function restoreItem(item) {
@@ -27,7 +37,8 @@ export class SessionSerializer {
             exploration: session.exploration ? this.serializeExploration(session.exploration) : null,
             battle: session.battle ? this.serializeBattle(session.battle) : null,
             interpreter: session.interpreter ? this.serializeInterpreter(session.interpreter) : null,
-            quests: session.quests ? this.serializeQuestLog(session.quests) : null
+            quests: session.quests ? this.serializeQuestLog(session.quests) : null,
+            record: session.record ? JSON.parse(JSON.stringify(session.record)) : null
         };
     }
 
@@ -62,6 +73,8 @@ export class SessionSerializer {
             session.quests = new QuestLogState();
         }
 
+        session.record = Object.assign(new RunRecord(), json.record);
+
         return session;
     }
 
@@ -83,6 +96,7 @@ export class SessionSerializer {
                 isGrid(floor.tiles) && isGrid(floor.visited) && Array.isArray(floor.events))) {
             throw new Error("The saved map is incomplete.");
         }
+        restoreWarden(map.floors);
         if (data.exploration.runActive === undefined && session.party.summoner?.hp <= 0) {
             map.runActive = false;
         }

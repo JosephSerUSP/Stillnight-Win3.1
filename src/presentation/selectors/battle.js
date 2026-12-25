@@ -35,11 +35,12 @@ export function selectBattlerView(battler, index, type, partyInstance, battleMan
                 elements: planned.target.elements,
             };
 
-            const actionName = planned.item ? planned.item.name : (planned.skillId || 'Action');
+            const actionName = planned.actionName || 'Action';
 
             actionPreview = {
                 actionName: actionName,
                 target: targetView,
+                hitsAll: planned.hitsAll === true,
                 isOppositeTeam: (isActorEnemy !== isTargetEnemy)
             };
          }

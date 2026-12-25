@@ -37,6 +37,9 @@ jobs:
       - name: Verify exploration turns and checkpoint compatibility
         run: node --test tests/exploration_turns.node.js
 
+      - name: Verify the Warden, run endings and chronicle
+        run: node --test tests/finale.node.js
+
       - name: Verify battle selectors
         run: node tests/test_battle_selector.js
 

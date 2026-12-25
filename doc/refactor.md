@@ -92,6 +92,19 @@ The baseline was `692e916`. The audit followed a generated floor through keyboar
 | The Run Info dialog promised future features. Closing it could hide the window while leaving it on the modal stack. | The dialog reads current MP, step cost and card discovery from the session. Its Close button returns input to the map. |
 | Equipment transfers stored the picker’s entire decorated item, including a reference to its former owner. Repeated transfers could make later saves grow or become circular. | Transfers exchange the two actual held items. Loading older saves strips picker metadata from equipment and inventory. A round-trip test exercises both paths. |
 
+## Ending a run
+
+Killing the Warden used to clear a map tile and nothing else, so no run could be won. Losing a battle left the battle window open with every button disabled.
+
+* `RunRecord` (`src/engine/session/run_record.js`) belongs to the session and is saved with it. It counts steps, victories, sacrifices and the fallen.
+* `RunSystem.finish()` is the only way to close a run. It acts once and returns a plain entry. `Scene_Map.finishRun()` presents that entry for both outcomes.
+* The chronicle holds entries across runs in `src/infrastructure/chronicle_storage.js`. Its rules are pure (`src/engine/rules/chronicle.js`). An entry is keyed by run, so reloading a save and finishing again replaces it.
+* A victorious run's keeper is passed into `createRun()` and written onto that run's Warden event. Checkpoints carry it without reading the chronicle.
+* The Warden is authored data: an actor with `phases`, an `eternal_warden` map event and a fixed floor layout. The last floor no longer turns every battle into a boss fight. Older saves have their last-floor enemy converted on load.
+* Epilogue text lives in `data/endings.js`.
+
+Coverage: `tests/finale.node.js` and `tests/finale.spec.js`.
+
 ### Remaining ownership gaps
 
 - **Combat and dialogue continuation.** `Scene_Battle` constructs its own battle adapter and `InterpreterAdapter.executeSequence` creates a local execution state. The battle serializer shallow-copies a turn queue containing battler references. Supporting suspension here requires a queue that reconnects to restored participants and a resumable dialogue cursor. The current player save contract is an exploration checkpoint.

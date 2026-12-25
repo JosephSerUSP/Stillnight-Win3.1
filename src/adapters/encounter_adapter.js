@@ -2,6 +2,8 @@ import { Game_Battler } from "../objects/battler.js";
 import { randInt, pickWeighted } from "../core/utils.js";
 import { Registry } from "../engine/data/registry.js";
 
+const MAX_ECHO_LEVEL = 8;
+
 /**
  * Adapter to generate Game_Battler instances from encounter data.
  * Bridges the gap between pure Engine data and Legacy Game Objects.
@@ -22,28 +24,13 @@ export class EncounterAdapter {
 
         if (!actors || actors.length === 0) return [];
 
-        // 1. Boss Encounter (Last Floor)
-        // Check if mapFloor indicates end (this logic was in Scene_Battle)
-        // We might need to pass an "isBoss" flag or similar, but for now we replicate the logic
-        // if we can determine it's the last floor.
-        // However, Scene_Battle logic was: if (this.map.floorIndex === this.map.floors.length - 1)
-        // We don't have map object here, just floor.
-        // So the caller should handle the "Boss" decision and pass a boss encounter ID.
-
-        // Actually, let's keep the logic simple: verify encounterData.
-
         if (encounterData) {
             // Specific Encounter (Boss or Fixed)
             let encId = typeof encounterData === 'string' ? encounterData : encounterData.id;
 
             if (encId) {
-                 const maxEnemies = 3; // Default cap
+                 const maxEnemies = 3;
                  const enemyCount = (encounterData.count) ? encounterData.count : randInt(1, maxEnemies);
-                 // Note: Scene_Battle logic for fixed encounter was:
-                 // if (encId) { ... randInt(1, maxEnemies) ... }
-                 // Wait, if I pass a BOSS ID, I don't want 1-3 bosses?
-                 // Scene_Battle had explicit Boss logic separate from encounterData.
-
                  const tpl = actors.find(a => a.id === encId);
                  if (tpl) {
                      // If it's a boss (role='Boss'), just 1.
@@ -51,6 +38,12 @@ export class EncounterAdapter {
                      for (let i = 0; i < count; i++) {
                          enemies.push(new Game_Battler(tpl, depth, true));
                      }
+                 }
+                 // A creature kept below by an earlier run. Capped so a long run cannot make the next one hopeless.
+                 const echo = encounterData.echo && actors.find(a => a.id === encounterData.echo.id);
+                 if (echo) {
+                     const level = Math.min(encounterData.echo.level, MAX_ECHO_LEVEL);
+                     enemies.push(new Game_Battler({ ...echo, name: encounterData.echo.name, level, drops: [] }, level, true));
                  }
             } else if (Array.isArray(encounterData)) {
                 encounterData.forEach(eConfig => {
@@ -80,32 +73,16 @@ export class EncounterAdapter {
                 }
             } else {
                 // Fallback: Random from all actors
+                const ordinary = actors.filter(a => a.role !== 'Boss');
                 const maxEnemies = 2;
                 const enemyCount = randInt(1, maxEnemies);
                 for (let i = 0; i < enemyCount; i++) {
-                  const tpl = actors[randInt(0, actors.length - 1)];
+                  const tpl = ordinary[randInt(0, ordinary.length - 1)];
                   enemies.push(new Game_Battler(tpl, depth, true));
                 }
             }
         }
 
         return enemies;
-    }
-
-    /**
-     * Creates a specific Boss instance (e.g. Eternal Warden).
-     */
-    static createBoss(depth, _dataManager) {
-        // Hardcoded boss for now as per Scene_Battle legacy
-        const bossHp = 40 + (depth - 3) * 5;
-        return new Game_Battler({
-            name: "🌑 Eternal Warden",
-            role: "Boss",
-            maxHp: bossHp,
-            elements: ["Black"],
-            skills: ["shadowClaw", "infernalPact"],
-            gold: 100,
-            expGrowth: 10,
-        }, depth, true);
     }
 }

@@ -18,6 +18,7 @@
  * @property {string} id - The unique ID of the skill.
  * @property {string} name - The display name of the skill.
  * @property {string} target - The target scope (e.g., 'enemy-any', 'ally-any', 'self').
+ *   'enemy-all-any' hits every living opponent. 'enemy-vanguard' reaches the Commander only once no creature stands.
  * @property {string} element - The elemental affinity of the skill.
  * @property {string} description - The flavor text description.
  * @property {SkillEffect[]} effects - The list of effects produced by the skill.
@@ -156,6 +157,48 @@ export const skills = {
         effects: [
             { type: 'hp_drain', formula: '4 + 0.6 * a.level' },
             { type: 'add_status', status: 'sleep', chance: 0.5, duration: 3 }
+        ]
+    },
+
+    // Eternal Warden
+    vesperClaw: {
+        id: 'vesperClaw',
+        name: 'Vesper Claw',
+        target: 'enemy-vanguard',
+        element: 'Black',
+        description: "Falls on whoever stands between it and the Commander.",
+        effects: [
+            { type: 'hp_damage', formula: '5 + 1.0 * a.level' }
+        ]
+    },
+    tollingBell: {
+        id: 'tollingBell',
+        name: 'Tolling Bell',
+        target: 'enemy-all-any',
+        element: 'Black',
+        description: "One note, heard by everyone at once.",
+        effects: [
+            { type: 'hp_damage', formula: '1 + 0.4 * a.level' }
+        ]
+    },
+    midnightHunger: {
+        id: 'midnightHunger',
+        name: 'Midnight Hunger',
+        target: 'enemy-vanguard',
+        element: 'Black',
+        description: "Takes warmth and keeps it.",
+        effects: [
+            { type: 'hp_drain', formula: '4 + 0.8 * a.level' }
+        ]
+    },
+    stillnight: {
+        id: 'stillnight',
+        name: 'Stillnight',
+        target: 'enemy-all-any',
+        element: 'Black',
+        description: "Every sound in the room stops.",
+        effects: [
+            { type: 'hp_damage', formula: '2 + 0.7 * a.level' }
         ]
     }
 };

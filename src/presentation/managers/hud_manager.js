@@ -16,6 +16,8 @@ import {
   Window_Help,
   Window_Info,
   Window_StackNav,
+  Window_Epilogue,
+  Window_Chronicle,
   WindowLayer
 } from "../windows/index.js";
 
@@ -87,6 +89,12 @@ export class HUDManager {
         this.cardListWindow = new Window_StackNav({ embedded: false, title: "Cards (Floors)", width: 320, height: 460 });
         this.windowLayer.addChild(this.cardListWindow);
 
+        this.epilogueWindow = new Window_Epilogue();
+        this.windowLayer.addChild(this.epilogueWindow);
+
+        this.chronicleWindow = new Window_Chronicle();
+        this.windowLayer.addChild(this.chronicleWindow);
+
         this.setupDefaultCloseHandlers();
     }
 
@@ -105,6 +113,8 @@ export class HUDManager {
         this.infoWindow.onUserClose = () => close(this.infoWindow);
         this.questWindow.onUserClose = () => close(this.questWindow);
         this.questLogWindow.onUserClose = () => close(this.questLogWindow);
+        this.epilogueWindow.onUserClose = () => close(this.epilogueWindow);
+        this.chronicleWindow.onUserClose = () => close(this.chronicleWindow);
         this.cardListWindow.onUserClose = () => close(this.cardListWindow);
     }
 
