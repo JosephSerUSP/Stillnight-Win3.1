@@ -129,3 +129,8 @@ test('a save from before the finale can still reach the Warden', () => {
     assert.equal(EncounterAdapter.generateEnemies({}, encounterData, 6)[0].role, 'Boss');
     assert.equal(session.record.outcome, null);
 });
+
+test('generated floors keep their authored recruit lists', () => {
+    const { floors } = createRun(content).exploration;
+    assert.deepEqual(floors.map(f => f.recruits), content.maps.map(m => m.recruits));
+});
