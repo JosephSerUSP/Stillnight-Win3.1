@@ -1313,3 +1313,25 @@ input:checked + .toggle-slider:before {
 .event-description.typewriter-active {
     user-select: none;
 }
+
+/* Finale */
+.tile-warden { color: #ffd060; background-color: #101018; }
+.action-preview-all { color: #ff6040; font-weight: bold; }
+.battle-phase { color: #ffd060; }
+
+.epilogue-body { display: flex; flex-direction: column; gap: 6px; max-height: 66vh; overflow-y: auto; }
+.epilogue-image { display: block; width: 100%; image-rendering: pixelated; box-sizing: border-box; border: 1px solid var(--bezel-dark); }
+.epilogue-text.terminal-style { height: auto; flex-shrink: 0; padding: 4px 10px; }
+.epilogue-text p { margin: 6px 0; line-height: 1.4; }
+.epilogue-roster { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.epilogue-member { width: 84px; text-align: center; font-size: 10px; }
+.epilogue-portrait { width: 48px; height: 48px; margin: 0 auto 2px; background-size: cover; background-position: center top; border: 1px solid var(--bezel-dark); }
+.epilogue-member.is-fallen .epilogue-portrait { filter: grayscale(1) brightness(0.5); }
+.epilogue-member.is-fallen .epilogue-fate { font-style: italic; opacity: 0.7; }
+.epilogue-stats { text-align: center; }
+
+.chronicle-body { flex-grow: 1; overflow-y: auto; }
+.chronicle-summary { margin: 0 0 8px; }
+.chronicle-table { width: 100%; border-collapse: collapse; font-size: 11px; text-align: left; }
+.chronicle-table th, .chronicle-table td { padding: 3px 6px; border-bottom: 1px solid var(--bezel-shadow); }
+.chronicle-table .is-victory { font-weight: bold; }

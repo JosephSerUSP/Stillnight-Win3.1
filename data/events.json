@@ -348,5 +348,52 @@
     "scripts": {
         "onEnter": [{ "type": "TEXT", "text": "The temple is quiet. You feel a sense of peace.", "style": "terminal" }]
     }
+  },
+  {
+    "id": "eternal_warden",
+    "type": "boss",
+    "symbol": "W",
+    "cssClass": "tile-warden",
+    "trigger": "touch",
+    "encounterData": {
+      "id": "eternalWarden"
+    },
+    "scripts": {
+      "onEnter": [
+        {
+          "type": "TEXT",
+          "title": "The Eternal Warden",
+          "image": "warden.png",
+          "text": "A hooded figure sits beneath the only window. It lifts its lantern and looks at each of you, slowly, as if counting.\n\n\"You came down all those stairs,\" it says. \"Then you're nearly ready.\"",
+          "style": "terminal"
+        },
+        {
+          "type": "CHOICE",
+          "options": [
+            {
+              "label": "Reach for the lantern",
+              "script": [
+                {
+                  "type": "LOG",
+                  "text": "[Warden] It stands. It is much taller than it looked."
+                },
+                {
+                  "type": "BATTLE"
+                }
+              ]
+            },
+            {
+              "label": "Step back",
+              "script": [
+                {
+                  "type": "LOG",
+                  "text": "[Warden] It lowers the lantern. It has time."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
   }
 ]

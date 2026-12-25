@@ -17,6 +17,7 @@ export class ContentLoader {
     this.passives = null;
     this.states = null;
     this.startingParty = null;
+    this.endings = null;
     this.animations = null;
     this.themes = null;
     this.graphs = {};
@@ -46,8 +47,10 @@ export class ContentLoader {
       this.states = states;
       const { startingParty } = await import("../../data/party.js");
       this.startingParty = startingParty;
+      const { endings } = await import("../../data/endings.js");
+      this.endings = endings;
     } catch (error) {
-      console.error("Failed to load skills.js, passives.js, or states.js:", error);
+      console.error("Failed to load authored content modules:", error);
     }
 
     for (const [key, src] of Object.entries(dataSources)) {

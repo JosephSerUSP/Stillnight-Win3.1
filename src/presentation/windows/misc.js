@@ -32,6 +32,7 @@ export class Window_Help extends Window_Base {
            <div class="help-legend-item"><div class="help-legend-icon tile-shrine">♱</div> Shrine</div>
            <div class="help-legend-item"><div class="help-legend-icon tile-shop">¥</div> Shop</div>
            <div class="help-legend-item"><div class="help-legend-icon tile-recruit">U</div> Recruit</div>
+           <div class="help-legend-item"><div class="help-legend-icon tile-warden">W</div> The Warden</div>
            <div class="help-legend-item"><div class="help-legend-icon tile-fog">?</div> Unseen</div>
         </div>
       </div>

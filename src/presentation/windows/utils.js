@@ -192,7 +192,12 @@ export function createBattleUnitSlot(battlerView, options = {}) {
         actionSpan.textContent = `${options.actionPreview.actionName} --> `;
         previewDiv.appendChild(actionSpan);
 
-        if (options.actionPreview.target) {
+        if (options.actionPreview.hitsAll) {
+            const everyone = document.createElement("span");
+            everyone.className = "action-preview-target action-preview-all";
+            everyone.textContent = "EVERYONE";
+            previewDiv.appendChild(everyone);
+        } else if (options.actionPreview.target) {
             // Use createBattlerNameLabel for the target if available
             const targetLabel = createBattlerNameLabel(options.actionPreview.target, { evolutionStatus: 'NONE' });
             targetLabel.style.display = "inline-flex";

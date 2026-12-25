@@ -1,4 +1,5 @@
 import { ExplorationSystem } from "../engine/systems/exploration.js";
+import { RunSystem } from "../engine/systems/run.js";
 
 /**
  * Adapter to bridge Scene_Map (legacy View/Controller) with ExplorationSystem (pure Engine).
@@ -52,12 +53,14 @@ export class ExplorationAdapter {
 
     tryMove(dx, dy) {
         if(!this.state) return { type: 'BLOCKED', reason: 'no_state' };
-        return this.system.move(this.state, dx, dy, this.party);
+        return this.handleTileInteraction(this.playerX + dx, this.playerY + dy);
     }
 
     handleTileInteraction(x, y) {
         if(!this.state) return { type: 'BLOCKED', reason: 'no_state' };
-        return this.system.interact(this.state, x, y, this.party);
+        const result = this.system.interact(this.state, x, y, this.party);
+        if (result.type === 'STEP') RunSystem.recordStep(this.session);
+        return result;
     }
 
 }

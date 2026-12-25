@@ -18,6 +18,10 @@ import { selectMapGrid, selectRunInfo } from "../selectors/exploration.js";
 import { selectInventory } from "../selectors/inventory.js";
 import { selectBattlerDetails } from "../selectors/details.js";
 import { selectQuestLog } from "../selectors/quest.js";
+import { selectEpilogue, selectChronicle } from "../selectors/chronicle.js";
+import { RunSystem } from "../../engine/systems/run.js";
+import { addToChronicle, latestKeeper } from "../../engine/rules/chronicle.js";
+import { chronicleStorage } from "../../infrastructure/chronicle_storage.js";
 import { runStorage } from "../../infrastructure/run_storage.js";
 import { SessionSerializer } from "../../engine/session/serializer.js";
 
@@ -138,7 +142,7 @@ export class Scene_Map extends Scene_Base {
   startNewRun() {
     if (this.sceneManager.currentScene() !== this) return;
     if (this.inputLocked || this.windowManager.stack.length) return;
-    this.bindSession(createRun(this.dataManager));
+    this.bindSession(createRun(this.dataManager, latestKeeper(chronicleStorage.read())));
     this.currentInteractionEvent = null;
     this.revealView = null;
     const f = this.map.floors[this.map.floorIndex];
@@ -210,6 +214,8 @@ export class Scene_Map extends Scene_Base {
     this.hud.menuRevealAll?.addEventListener("click", this.revealAllFloors.bind(this));
     this.hud.menuTeleport?.addEventListener("click", this.openTeleportPopup.bind(this));
     this.hud.menuRunInfo?.addEventListener("click", () => this.openInfo("run"));
+
+    this.hud.menuChronicle?.addEventListener("click", () => this.openChronicle());
 
     this.hud.menuInventory?.addEventListener("click", this.openInventory.bind(this));
     this.hud.menuFormation?.addEventListener("click", this.openFormation.bind(this));
@@ -333,21 +339,22 @@ export class Scene_Map extends Scene_Base {
   /**
    * Checks for party members with 0 HP and handles permadeath or rebirth traits.
    * @method checkPermadeath
+   * @param {string|null} [cause] - What to blame if the Commander is among them.
    */
-  checkPermadeath() {
+  checkPermadeath(cause = null) {
     const events = this.party.checkDeaths();
     if (events.length) {
-      this.reportDeaths(events);
+      this.reportDeaths(events, cause);
       this.updateAll();
     }
   }
 
-  reportDeaths(events) {
+  reportDeaths(events, cause = null) {
+    RunSystem.recordDeaths(this.session, events);
     events.forEach(e => {
         if (e.type === 'GAME_OVER') {
              this.logMessage("The Commander falls... Game Over.");
              AudioAdapter.play('GAME_OVER');
-             this.runActive = false;
         } else if (e.type === 'REBIRTH') {
              this.logMessage(`[Passive] ${e.member.name}'s Rebirth activates!`);
              this.logMessage(`${e.member.name} returned at Lv${e.member.level}.`);
@@ -355,6 +362,42 @@ export class Scene_Map extends Scene_Base {
              this.logMessage(`[Death] ${e.member.name} has fallen and is lost forever.`);
         }
     });
+    if (events.some(e => e.type === 'GAME_OVER')) this.finishRun('defeat', cause);
+  }
+
+  /**
+   * Closes the run, writes it into the chronicle and shows its epilogue.
+   * @param {'victory'|'defeat'} outcome
+   * @param {string|null} [cause]
+   */
+  finishRun(outcome, cause = null) {
+    const entry = RunSystem.finish(this.session, outcome, cause);
+    if (!entry) return;
+    const past = chronicleStorage.read().filter(other => other.id !== entry.id);
+    try {
+      chronicleStorage.write(addToChronicle(past, entry));
+    } catch (error) {
+      this.reportSaveError(error, "Failed to write the chronicle.");
+    }
+    this.updateAll();
+    this.setStatus("Run over.");
+
+    const view = selectEpilogue(entry, past, this.dataManager.endings);
+    AudioAdapter.playMusic(view.music);
+    this.hudManager.epilogueWindow.setup(view, {
+      onNewRun: () => {
+        this.windowManager.close(this.hudManager.epilogueWindow);
+        this.startNewRun();
+      },
+      onChronicle: () => this.openChronicle()
+    });
+    this.windowManager.push(this.hudManager.epilogueWindow);
+  }
+
+  openChronicle() {
+    if (this.sceneManager.currentScene() !== this) return;
+    this.hudManager.chronicleWindow.setup(selectChronicle(chronicleStorage.read()));
+    this.windowManager.push(this.hudManager.chronicleWindow);
   }
 
   /**
@@ -948,6 +991,7 @@ export class Scene_Map extends Scene_Base {
   sacrificeMember(member, value) {
       if (this.party.removeMember(member)) {
           this.party.gold += value;
+          RunSystem.recordSacrifice(this.session);
           this.logMessage(`[Sacrifice] ${member.name} was sacrificed for ${value}G.`);
           AudioAdapter.play('GAME_OVER');
           this.closeInspect();

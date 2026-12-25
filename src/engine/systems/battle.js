@@ -105,7 +105,8 @@ export class BattleSystem {
 
       return {
           actionName,
-          target: action.target
+          target: action.target,
+          hitsAll: !!action.item?.target?.includes('all-')
       };
   }
 
@@ -136,7 +137,9 @@ export class BattleSystem {
           return null; // Do nothing if no skills
       }
 
-      const skillId = skills[randInt(0, skills.length - 1)];
+      const skillId = battler.actorData?.phases
+          ? this._nextPatternSkill(battler)
+          : skills[randInt(0, skills.length - 1)];
 
       let action = {
           subject: battler,
@@ -173,6 +176,32 @@ export class BattleSystem {
       return action;
   }
 
+  /**
+   * Bosses follow the authored pattern of their current phase, so the player can plan around the preview.
+   */
+  _nextPatternSkill(battler) {
+      this._advancePhase(battler);
+      const { pattern } = battler.actorData.phases[battler.phase];
+      const skillId = pattern[battler.patternStep % pattern.length];
+      battler.patternStep++;
+      return skillId;
+  }
+
+  /**
+   * Moves a boss into the deepest phase its HP has reached. Healing never moves it back.
+   * @returns {Object|null} The phase just entered, or null.
+   */
+  _advancePhase(battler) {
+      const { phases } = battler.actorData;
+      const previous = battler.phase;
+      const ratio = battler.hp / battler.maxHp;
+      const reached = phases.findLastIndex(phase => ratio <= phase.hpBelow);
+      battler.phase = Math.max(previous ?? 0, reached);
+      if (battler.phase === previous) return null;
+      battler.patternStep = 0;
+      return phases[battler.phase];
+  }
+
   _getValidTargets(state, subject, scope = 'enemy') {
       const isEnemy = subject.isEnemy;
 
@@ -201,6 +230,12 @@ export class BattleSystem {
           targets = myTeam;
       } else {
           targets = opposingTeam;
+      }
+
+      // The creatures shield the Commander while any of them stand.
+      if (scope.includes('vanguard')) {
+          const shield = targets.filter(b => b.hp > 0 && b.role !== 'Summoner');
+          if (shield.length > 0) return shield;
       }
 
       // Default filter: alive
@@ -261,7 +296,6 @@ export class BattleSystem {
 
   _executeSkill(state, action, events) {
       const battler = action.subject;
-      const target = action.target;
       const skill = action.item || Registry.getSkill(action.skillId);
 
       if (!skill) return;
@@ -275,6 +309,19 @@ export class BattleSystem {
           boost += 0.25;
       }
 
+      const targets = skill.target?.includes('all-')
+          ? this._getValidTargets(state, battler, skill.target)
+          : [action.target];
+      for (const target of targets) {
+          this._applySkillEffects(skill, battler, target, boost, events);
+          if (target.actorData?.phases && target.hp > 0) {
+              const phase = this._advancePhase(target);
+              if (phase?.line) events.push({ type: 'phase', battler: target, msg: phase.line });
+          }
+      }
+  }
+
+  _applySkillEffects(skill, battler, target, boost, events) {
       // Element Multiplier (Target)
       let elementMult = 1.0;
       if (skill.element) {

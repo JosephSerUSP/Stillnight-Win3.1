@@ -1,8 +1,14 @@
 import { Game_Party } from "../../objects/party.js";
 import { ExplorationSystem } from "../systems/exploration.js";
 import { QuestLogState } from "./quest_state.js";
+import { RunRecord } from "./run_record.js";
+import { placeKeeper } from "../rules/chronicle.js";
 
-export function createRun(content) {
+/**
+ * @param {Object} content - Authored game content.
+ * @param {Object|null} [keeper] - The creature left below by the last victorious run.
+ */
+export function createRun(content, keeper = null) {
     const party = new Game_Party();
     party.createInitialMembers(content);
     const exploration = new ExplorationSystem().createSession(content.maps, {
@@ -11,5 +17,6 @@ export function createRun(content) {
         actors: content.actors,
         party
     });
-    return { party, exploration, quests: new QuestLogState(), battle: null, interpreter: null };
+    placeKeeper(exploration, keeper);
+    return { party, exploration, quests: new QuestLogState(), record: new RunRecord(), battle: null, interpreter: null };
 }
