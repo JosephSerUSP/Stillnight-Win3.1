@@ -172,6 +172,30 @@ export class Scene_Battle extends Scene_Base {
     }
   }
 
+  /**
+   * Keyboard shortcuts during idle battle turns.
+   * @param {KeyboardEvent} e
+   */
+  onKeyDown(e) {
+      if (e.altKey || e.ctrlKey || e.metaKey || this.battleBusy || this.battleManager?.isBattleFinished) return;
+      const top = this.windowManager.stack[this.windowManager.stack.length - 1];
+      if (top !== this.battleWindow) return;
+      const key = e.key.toLowerCase();
+      if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          this.resolveBattleRound();
+      } else if (key === 'i') {
+          e.preventDefault();
+          this.onItemClick();
+      } else if (key === 'f') {
+          e.preventDefault();
+          this.onFormationClick();
+      } else if (key === 'a') {
+          e.preventDefault();
+          this.toggleAutoBattle();
+      }
+  }
+
   toggleAutoBattle(e) {
       // Logic adjusted to handle both direct boolean and event
       const autoBattleEnabled = (typeof e === 'boolean')

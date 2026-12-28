@@ -1291,6 +1291,26 @@ input:checked + .toggle-slider:before {
 .action-preview-all { color: #ff6040; font-weight: bold; }
 .battle-phase { color: #ffd060; }
 
+.battle-row-badge,
+.battle-turn-badge,
+.battle-state-badge {
+    font-size: 9px;
+    line-height: 1;
+    padding: 1px 2px;
+    border-radius: 2px;
+}
+.battle-row-front { color: #ff9c5a; }
+.battle-row-back { color: #7ac7ff; }
+.battle-turn-badge { color: #c0ffc0; border: 1px solid #408040; }
+.battle-state-badge { color: #ffffff; background: #333333; border: 1px solid #666666; }
+.battle-state-poison { color: #d880ff; border-color: #8833aa; }
+.battle-state-sleep { color: #80c8ff; border-color: #336699; }
+.battle-state-regen { color: #70ff90; border-color: #2f8a47; }
+.battle-state-berserk { color: #ff6060; border-color: #a02020; }
+.battle-state-weakened { color: #ffcc66; border-color: #997722; }
+.preview-weak { color: #ff6644; font-weight: bold; }
+.preview-resist { color: #88aacc; }
+
 .epilogue-body { display: flex; flex-direction: column; gap: 6px; max-height: 66vh; overflow-y: auto; }
 .epilogue-image { display: block; width: 100%; image-rendering: pixelated; box-sizing: border-box; border: 1px solid var(--bezel-dark); }
 .epilogue-text.terminal-style { height: auto; flex-shrink: 0; padding: 4px 10px; }

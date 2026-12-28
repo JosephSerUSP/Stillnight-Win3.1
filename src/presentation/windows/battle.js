@@ -168,13 +168,25 @@ export class Window_Battle extends Window_Base {
     this.screenData = screenData;
     this.viewportEl.innerHTML = "";
 
+    const round = screenData.round || 1;
+    let headerSuffix = "";
+    if (screenData.isBossBattle) headerSuffix = " [BOSS]";
+    else if (screenData.isPlayerFirstStrike) headerSuffix = " [FIRST STRIKE]";
+    else if (screenData.isSneakAttack) headerSuffix = " [SNEAK ATTACK]";
+
     UI.build(this.viewportEl, {
           type: 'label',
           props: {
-              text: "== BATTLE ==",
+              text: `== BATTLE · ROUND ${round} ==${headerSuffix}`,
               style: { display: 'block', textAlign: 'center', padding: '5px 0' }
           }
     });
+
+    if (typeof screenData.fleeChance === 'number' && this.btnFlee) {
+        const pct = Math.round(screenData.fleeChance * 100);
+        this.btnFlee.textContent = `Flee (${pct}%)`;
+        this.btnFlee.title = `Escape chance: ${pct}%`;
+    }
 
     const { enemies, party, summoner } = screenData;
 

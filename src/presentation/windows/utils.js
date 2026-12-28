@@ -151,7 +151,7 @@ export function createBattleUnitSlot(battlerView, options = {}) {
 
     const gaugeLength = options.gaugeLength || 15;
 
-    // Name
+    // Name row (stacked strictly above HP gauge)
     const nameLabel = createBattlerNameLabel(battlerView, {
         nameElementId: options.nameElementId,
         evolutionStatus: options.evolutionStatus
@@ -159,7 +159,48 @@ export function createBattleUnitSlot(battlerView, options = {}) {
 
     const nameWrapper = document.createElement("div");
     nameWrapper.className = "battler-name";
+    nameWrapper.style.display = "flex";
+    nameWrapper.style.alignItems = "center";
+    nameWrapper.style.gap = "4px";
     nameWrapper.appendChild(nameLabel);
+
+    if (battlerView.row) {
+        const isFront = battlerView.row === 'Front';
+        const rowBadge = document.createElement("span");
+        rowBadge.className = `battle-row-badge ${isFront ? 'battle-row-front' : 'battle-row-back'}`;
+        rowBadge.textContent = isFront ? "[F]" : "[B]";
+        rowBadge.title = isFront
+            ? "Front row: +15% damage dealt & taken"
+            : "Back row: -15% damage dealt & taken";
+        nameWrapper.appendChild(rowBadge);
+    }
+
+    if (options.actionPreview?.turnOrder) {
+        const turnBadge = document.createElement("span");
+        turnBadge.className = "battle-turn-badge";
+        turnBadge.textContent = `#${options.actionPreview.turnOrder}`;
+        turnBadge.title = `Acts #${options.actionPreview.turnOrder} this round`;
+        nameWrapper.appendChild(turnBadge);
+    }
+
+    const STATE_ABBREV = {
+        poison: 'PSN',
+        sleep: 'SLP',
+        regen: 'RGN',
+        berserk: 'BRK',
+        weakened: 'WKN'
+    };
+    if (Array.isArray(battlerView.states) && battlerView.states.length > 0) {
+        battlerView.states.forEach((st) => {
+            const abbrev = STATE_ABBREV[st.id] || String(st.id).slice(0, 3).toUpperCase();
+            const badge = document.createElement("span");
+            badge.className = `battle-state-badge battle-state-${sanitizeAssetKey(st.id) || 'status'}`;
+            badge.textContent = `[${abbrev}${st.turns > 0 ? ' ' + st.turns : ''}]`;
+            badge.title = `${st.name}${st.turns > 0 ? ` (${st.turns} turns)` : ''}`;
+            nameWrapper.appendChild(badge);
+        });
+    }
+
     container.appendChild(nameWrapper);
 
     // HP Gauge
@@ -203,6 +244,19 @@ export function createBattleUnitSlot(battlerView, options = {}) {
             targetLabel.style.display = "inline-flex";
             targetLabel.classList.add("action-preview-target");
             previewDiv.appendChild(targetLabel);
+
+            const mult = options.actionPreview.elementMultiplier ?? 1.0;
+            if (mult > 1) {
+                const weak = document.createElement("span");
+                weak.className = "preview-weak";
+                weak.textContent = " WEAK!";
+                previewDiv.appendChild(weak);
+            } else if (mult < 1) {
+                const resist = document.createElement("span");
+                resist.className = "preview-resist";
+                resist.textContent = " RES";
+                previewDiv.appendChild(resist);
+            }
         } else {
             const unknownSpan = document.createElement("span");
             unknownSpan.textContent = "Unknown";

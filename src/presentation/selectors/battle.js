@@ -1,4 +1,6 @@
 import { ProgressionSystem } from "../../engine/systems/progression.js";
+import { BattleSystem } from "../../engine/systems/battle.js";
+import { Registry } from "../../engine/data/registry.js";
 
 // Helper: Calculate XP Percent
 function calculateXpPercent(level, expGrowth, currentXp) {
@@ -19,6 +21,17 @@ export function selectBattlerView(battler, index, type, partyInstance, battleMan
          const status = ProgressionSystem.getEvolutionStatus(battler, partyInstance.inventory || [], floorDepth, partyInstance.gold || 0);
          evoStatus = status.status;
     }
+
+    // Active status effects
+    const states = (battler.states || []).map(s => {
+        const def = Registry.getState(s.id);
+        return {
+            id: s.id,
+            name: def?.name || s.id,
+            turns: s.turns ?? 0,
+            restricted: (def?.restriction || 0) >= 4
+        };
+    });
 
     // Action Preview
     let actionPreview = null;
@@ -41,7 +54,10 @@ export function selectBattlerView(battler, index, type, partyInstance, battleMan
                 actionName: actionName,
                 target: targetView,
                 hitsAll: planned.hitsAll === true,
-                isOppositeTeam: (isActorEnemy !== isTargetEnemy)
+                isOppositeTeam: (isActorEnemy !== isTargetEnemy),
+                turnOrder: planned.turnOrder || null,
+                skillElement: planned.skillElement || null,
+                elementMultiplier: planned.elementMultiplier ?? 1.0
             };
          }
     }
@@ -66,8 +82,10 @@ export function selectBattlerView(battler, index, type, partyInstance, battleMan
         // Equipment (for tooltip/display)
         equipmentItem: battler.equipmentItem ? { name: battler.equipmentItem.name, description: battler.equipmentItem.description } : null,
 
-        // Meta
+        // Meta / Tactical
         role: battler.role,
+        row: type === 'party' ? (index <= 1 ? 'Front' : 'Back') : null,
+        states,
         evolutionStatus: evoStatus,
         actionPreview: actionPreview,
 
@@ -96,6 +114,11 @@ export function selectBattleScreen(party, enemies, battleManager, floorDepth = 1
     return {
         enemies: enemyViews,
         party: partyViewsFull,
-        summoner: summonerView
+        summoner: summonerView,
+        round: battleManager?.round || 1,
+        fleeChance: BattleSystem.getFleeChance(party),
+        isSneakAttack: !!battleManager?.isSneakAttack,
+        isPlayerFirstStrike: !!battleManager?.state?.isPlayerFirstStrike,
+        isBossBattle: !!battleManager?.state?.isBossBattle
     };
 }

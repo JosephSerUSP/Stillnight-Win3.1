@@ -74,8 +74,9 @@ export function selectBattlerDetails(battler, context, dataManager) {
         def: battler.def,
         mat: battler.mat,
         mdf: battler.mdf,
-        agi: battler.agi,
-        luk: battler.luk,
+        asp: battler.asp ?? 0,
+        cri: Math.round((battler.getPassiveValue?.('CRI') || 0) * 100),
+        eva: Math.round((battler.getPassiveValue?.('EVA') || 0) * 100),
 
         xp: battler.xp,
         xpNeeded,

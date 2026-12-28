@@ -53,3 +53,48 @@ test('Battle UI Features', async ({ page }) => {
   await expect(settingsWindow).toBeVisible();
   await expect(settingsWindow).toContainText('Auto Battle');
 });
+
+test('Battle tactical HUD displays round, flee odds, rows, turn order, status, and weakness hints', async ({ page }) => {
+  await page.goto('/?test=true');
+  await page.waitForFunction(() =>
+    window.sceneManager &&
+    window.sceneManager.currentScene() &&
+    window.sceneManager.currentScene().constructor.name === 'Scene_Map'
+  );
+
+  await page.evaluate(() => {
+    window.ConfigManager.windowAnimations = false;
+    const mapScene = window.sceneManager.currentScene();
+    mapScene.startBattle(0, 0);
+    const battleScene = window.sceneManager.currentScene();
+    const ally = battleScene.party.slots.find((m, idx) => idx < 4 && m);
+    const enemy = battleScene.battleManager.enemies[0];
+    if (ally && enemy) {
+      ally.addState('poison');
+      ally._baseElements = ['Red'];
+      enemy._baseElements = ['Green'];
+      battleScene.battleManager.state.turnQueue = [{
+        battler: ally,
+        index: 0,
+        isEnemy: false,
+        totalSpeed: 10,
+        action: {
+          subject: ally,
+          target: enemy,
+          skillId: 'test_red',
+          speed: 10,
+          item: { id: 'test_red', name: 'Red Slash', element: 'Red', target: 'enemy', effects: [{ type: 'hp_damage', formula: '5' }] }
+        }
+      }];
+      battleScene.renderBattleAscii();
+    }
+  });
+
+  const battleWin = page.locator('.window-frame:has-text("Battle – Stillnight")');
+  await expect(battleWin.locator('#battle-viewport')).toContainText('ROUND');
+  await expect(battleWin.locator('button:has-text("Flee (")')).toBeVisible();
+  await expect(battleWin.locator('.battle-row-badge').first()).toBeVisible();
+  await expect(battleWin.locator('.battle-turn-badge').first()).toContainText('#1');
+  await expect(battleWin.locator('.battle-state-poison').first()).toContainText('[PSN');
+  await expect(battleWin.locator('.preview-weak').first()).toContainText('WEAK!');
+});

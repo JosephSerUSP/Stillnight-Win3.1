@@ -184,6 +184,17 @@ export class Window_Inspect extends Window_Base {
       xpContainer.appendChild(xpGauge.container);
       addRow("XP", xpContainer);
 
+      // Combat Stats
+      const spd = memberView.asp ?? 0;
+      const parts = [
+          `ATK ${memberView.atk ?? 0}`,
+          `DEF ${memberView.def ?? 10}`,
+          `SPD ${spd >= 0 ? '+' + spd : spd}`
+      ];
+      if (memberView.cri > 0) parts.push(`CRI ${memberView.cri}%`);
+      if (memberView.eva > 0) parts.push(`EVA ${memberView.eva}%`);
+      addRow("Stats", parts.join(" · "));
+
       // Element & Equipment
       const elEquipContainer = document.createElement("div");
       elEquipContainer.style.display = "flex";

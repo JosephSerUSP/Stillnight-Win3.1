@@ -108,28 +108,33 @@ export class BattleSystem {
    * Retrieves the intended action for a specific battler from the current turn queue.
    * @param {BattleState} state
    * @param {Object} battler - The battler to query.
-   * @returns {Object|null} The planned action info { actionName, target } or null.
+   * @returns {Object|null} The planned action info or null.
    */
   getPlannedAction(state, battler) {
       if (!state.turnQueue) return null;
 
-      const entry = state.turnQueue.find(e => e.battler === battler);
+      const idx = state.turnQueue.findIndex(e => e.battler === battler);
+      if (idx === -1) return null;
+      const entry = state.turnQueue[idx];
       if (!entry || !entry.action) return null;
 
       const action = entry.action;
-      let actionName = "Action";
+      const skill = (action.skillId ? this._getSkill(action.skillId) : null) || action.item || action._item || null;
+      const actionName = skill?.name || (action.skillId ? "Skill" : "Action");
 
-      if (action.skillId) {
-          const skill = this._getSkill(action.skillId);
-          actionName = skill ? skill.name : "Skill";
-      } else if (action.item || action._item) { // Legacy Game_Action property
-          actionName = (action.item || action._item).name;
-      }
+      const skillElement = skill?.element || null;
+      const hasOffensive = !!skill?.effects?.some(e => e.type === 'hp_damage' || e.type === 'hp_drain');
+      const elementMultiplier = (skillElement && action.target && hasOffensive)
+          ? this._elementMultiplier([skillElement], action.target.elements)
+          : 1.0;
 
       return {
           actionName,
           target: action.target,
-          hitsAll: !!action.item?.target?.includes('all-')
+          hitsAll: !!skill?.target?.includes('all-'),
+          turnOrder: idx + 1,
+          skillElement,
+          elementMultiplier
       };
   }
 
