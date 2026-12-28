@@ -1,17 +1,7 @@
 import { Window_Base } from "./base.js";
 import { setPortrait, createIcon } from "./utils.js";
-import { Graphics, escapeHtml } from "../../core/utils.js";
-
-const ALLOWED_INLINE_TAGS = new Set(['br', 'b', 'i', 'em', 'strong']);
-
-function sanitizeInlineTag(tag) {
-  const match = /^<\s*(\/?)\s*([a-zA-Z]+)\s*(\/?)\s*>$/.exec(tag);
-  if (!match) return null;
-  const name = match[2].toLowerCase();
-  if (!ALLOWED_INLINE_TAGS.has(name)) return null;
-  if (name === 'br') return '<br>';
-  return match[1] ? `</${name}>` : `<${name}>`;
-}
+import { Graphics } from "../../core/utils.js";
+import { TypewriterRenderer, tokenizeInlineHtml } from "./typewriter.js";
 
 /**
  * @class Window_Recruit
@@ -104,24 +94,16 @@ export class Window_Event extends Window_Base {
 
     this.choicesEl = this.footer;
 
-    // Keyboard Navigation
+    // Keyboard Navigation & Typewriter
     this._inputListener = null;
     this._selectedIndex = 0;
-    this._choiceDelayTimeout = null;
-    this._pendingTypewriter = null;
-    this._typewriterInterval = null;
-    this._isTyping = false;
+    this.typewriter = new TypewriterRenderer();
   }
 
+  get _isTyping() { return this.typewriter.isTyping; }
+
   onOpenComplete() {
-      if (this._pendingTypewriter) {
-          this.startTypewriter(
-              this._pendingTypewriter.textContent,
-              this._pendingTypewriter.targetTextEl,
-              this._pendingTypewriter.onComplete
-          );
-          this._pendingTypewriter = null;
-      }
+      this.typewriter.flushPending();
   }
 
   // Deprecated direct usage, kept for safety but functionality moved to updatePortraits
@@ -279,9 +261,7 @@ export class Window_Event extends Window_Base {
       const onComplete = () => {
           // Add a small delay before showing choices to prevent accidental double-clicks
           // from skipping text directly into a choice selection.
-          if (this._choiceDelayTimeout) clearTimeout(this._choiceDelayTimeout);
-          this._choiceDelayTimeout = setTimeout(() => {
-              this._choiceDelayTimeout = null;
+          this.typewriter.scheduleChoiceReveal(() => {
               if (this.overlay?.classList.contains('active')) {
                    this.setChoicesVisible(true);
                    this.resetSelection();
@@ -293,11 +273,7 @@ export class Window_Event extends Window_Base {
       if (this.isFullyOpen) {
           this.startTypewriter(textContent, this.targetTextEl, onComplete);
       } else {
-          this._pendingTypewriter = {
-              textContent,
-              targetTextEl: this.targetTextEl,
-              onComplete
-          };
+          this.typewriter.queue(textContent, this.targetTextEl, onComplete);
       }
       this.attachInputListener();
   }
@@ -379,17 +355,7 @@ export class Window_Event extends Window_Base {
   }
 
   cancelTypewriter() {
-      if (this._typewriterInterval) {
-          clearInterval(this._typewriterInterval);
-          this._typewriterInterval = null;
-      }
-      if (this._choiceDelayTimeout) {
-          clearTimeout(this._choiceDelayTimeout);
-          this._choiceDelayTimeout = null;
-      }
-      this._pendingTypewriter = null;
-      this._isTyping = false;
-      this._onComplete = null;
+      this.typewriter.cancel();
   }
 
   close() {
@@ -399,94 +365,19 @@ export class Window_Event extends Window_Base {
   }
 
   startTypewriter(text, container, onComplete) {
-      if (this._isTyping) {
-          this.finishTyping();
-      }
-      this.typewriterEffect(text, container, onComplete);
+      this.typewriter.start(text, container, onComplete);
   }
 
   typewriterEffect(text, container, onComplete) {
-      // Clear previous interval
-      if (this._typewriterInterval) clearInterval(this._typewriterInterval);
-
-      container.innerHTML = '';
-
-      // Add cursor
-      const cursor = document.createElement('span');
-      cursor.className = 'blinking-cursor';
-      container.appendChild(cursor);
-
-      this._isTyping = true;
-      this._fullText = text;
-      this._targetContainer = container;
-      this._onComplete = onComplete;
-
-      const tokens = this.tokenize(text);
-      let tokenIndex = 0;
-      let charIndex = 0;
-
-      // Delay: 20ms
-      this._typewriterInterval = setInterval(() => {
-          if (tokenIndex >= tokens.length) {
-              this.finishTyping();
-              return;
-          }
-
-          const token = tokens[tokenIndex];
-
-          if (token.isTag) {
-              cursor.insertAdjacentHTML('beforebegin', token.text);
-              tokenIndex++;
-          } else {
-              const char = token.text[charIndex];
-              cursor.insertAdjacentText('beforebegin', char);
-              charIndex++;
-              if (charIndex >= token.text.length) {
-                  charIndex = 0;
-                  tokenIndex++;
-              }
-          }
-
-          container.scrollTop = container.scrollHeight;
-
-      }, 5);
+      this.typewriter.render(text, container, onComplete);
   }
 
   tokenize(text) {
-      // Split by HTML tags and keep only benign inline tags; escape everything else
-      const parts = String(text ?? '').split(/(<[^>]+>)/g);
-      return parts.map(p => {
-          if (!p) return null;
-          if (p.startsWith('<') && p.endsWith('>')) {
-              const safeTag = sanitizeInlineTag(p);
-              if (safeTag) return { isTag: true, text: safeTag };
-              return { isTag: false, text: p };
-          }
-          return { isTag: false, text: p };
-      }).filter(p => p !== null && p.text !== '');
+      return tokenizeInlineHtml(text);
   }
 
   finishTyping() {
-      if (this._typewriterInterval) clearInterval(this._typewriterInterval);
-      this._typewriterInterval = null;
-      this._isTyping = false;
-
-      if (this._targetContainer) {
-           this._targetContainer.innerHTML = this.tokenize(this._fullText)
-               .map(t => t.isTag ? t.text : escapeHtml(t.text))
-               .join('');
-
-           // Re-add cursor
-           const cursor = document.createElement('span');
-           cursor.className = 'blinking-cursor';
-           this._targetContainer.appendChild(cursor);
-           this._targetContainer.scrollTop = this._targetContainer.scrollHeight;
-      }
-
-      if (this._onComplete) {
-          this._onComplete();
-          this._onComplete = null;
-      }
+      this.typewriter.finish();
   }
 
   appendLog(msg, container) {
