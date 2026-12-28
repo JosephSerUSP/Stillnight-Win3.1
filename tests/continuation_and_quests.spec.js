@@ -303,3 +303,36 @@ test('Battle Speed Instant persists and Bestiary tracks encountered vs unseen cr
     await page.keyboard.press('Escape');
     await expect(page.locator('#bestiary-window')).toBeHidden();
 });
+
+test('Yukio Floor 3 contract quest accepts, consumes obsidian_shard, and rewards wind_charm', async ({ page }) => {
+    await waitForMap(page);
+
+    await page.evaluate(() => {
+        const mapScene = window.sceneManager.currentScene();
+        mapScene.interpreter.dialogueHandler.openNpcEvent('npc_yukio');
+    });
+
+    await expect(page.locator('#event-window')).toBeVisible();
+    await page.locator('#event-window').getByRole('button', { name: /Need anything from the depths/i }).click();
+    await page.locator('#event-window').getByRole('button', { name: /I'll take the contract/i }).click();
+    await expect(page.locator('#quest-window')).toBeVisible();
+    await page.locator('#quest-window').getByRole('button', { name: /Accept/i }).click();
+    await page.locator('#event-window').getByRole('button', { name: 'Leave' }).click();
+
+    await page.evaluate(() => {
+        const mapScene = window.sceneManager.currentScene();
+        const shard = mapScene.dataManager.items.find(i => i.id === 'obsidian_shard');
+        mapScene.party.inventory.push({ ...shard });
+        mapScene.interpreter.dialogueHandler.openNpcEvent('npc_yukio');
+    });
+
+    await page.locator('#event-window').getByRole('button', { name: 'Continue' }).click();
+    await page.waitForFunction(() => {
+        const mapScene = window.sceneManager.currentScene();
+        return mapScene.party.storyFlags.yukio_contract_done === true &&
+            mapScene.party.hasItem('wind_charm') &&
+            !mapScene.party.hasItem('obsidian_shard');
+    });
+    const gold = await page.evaluate(() => window.sceneManager.currentScene().party.gold);
+    expect(gold).toBeGreaterThanOrEqual(120);
+});

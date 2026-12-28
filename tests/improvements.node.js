@@ -873,3 +873,29 @@ test('Step 2: bestiary rules are pure and selectBestiary masks undiscovered crea
     assert.equal(pixieEntry.name, 'Pixie');
     assert.deepEqual(pixieEntry.skills, ['Attack']);
 });
+
+test('Step 4: BREAKABLE_WALL pushes onBreak reward script when destroyed', () => {
+    const party = new Game_Party();
+    const items = [{ id: 'sigil_ink', name: 'Sigil Ink', type: 'consumable' }];
+    const wall = { x: 2, y: 2, hp: 1 };
+    const sys = new InterpreterSystem({ rng: new RNG(5) });
+    const state = new InterpreterState();
+    state.start([
+        {
+            type: 'BREAKABLE_WALL',
+            hp: 2,
+            breakMessage: 'Hidden alcove opened!',
+            onBreak: [
+                { type: 'GIVE_GOLD', value: 35 },
+                { type: 'GIVE_ITEM', itemId: 'sigil_ink' }
+            ]
+        }
+    ], wall);
+    const events = sys.runUntilPause(state, { party, dataManager: { items } });
+
+    assert.equal(wall.hp, 0);
+    assert.equal(party.gold, 35);
+    assert.equal(party.inventory.some(i => i.id === 'sigil_ink'), true);
+    assert.equal(events.some(e => e.type === 'WALL_BROKEN' && e.x === 2 && e.y === 2), true);
+    assert.equal(events.some(e => e.type === 'LOG' && e.text === 'Hidden alcove opened!'), true);
+});

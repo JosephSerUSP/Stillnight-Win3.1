@@ -187,7 +187,29 @@
     "isObstacle": true,
     "placement": "wall",
     "scripts": {
-        "onInteract": [{ "type": "BREAKABLE_WALL", "hp": 2 }]
+        "onInteract": [{ "type": "BREAKABLE_WALL", "hp": 2, "breakMessage": "The stonework gives way, opening a shortcut to the east chamber!" }]
+    }
+  },
+  {
+    "id": "breakable_wall_cache",
+    "type": "wall",
+    "symbol": " ",
+    "cssClass": "",
+    "trigger": "touch",
+    "isObstacle": true,
+    "placement": "wall",
+    "scripts": {
+        "onInteract": [
+            {
+                "type": "BREAKABLE_WALL",
+                "hp": 2,
+                "breakMessage": "The cracked wall collapses, revealing a hidden alcove!",
+                "onBreak": [
+                    { "type": "GIVE_GOLD", "value": 35 },
+                    { "type": "GIVE_ITEM", "itemId": "sigil_ink" }
+                ]
+            }
+        ]
     }
   },
   {

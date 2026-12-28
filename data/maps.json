@@ -90,7 +90,7 @@
       { "id": "recruit", "chance": 0.6 },
       { "id": "trap", "min": 1, "max": 2 },
       { "id": "treasure", "chance": 0.5 },
-      { "id": "breakable_wall", "count": 1 }
+      { "id": "breakable_wall_cache", "count": 1 }
     ],
     "treasures": ["hp_tonic", "sigil_ink", "glittering_teardrop"],
     "encounters": [
@@ -113,8 +113,10 @@
       { "id": "enemy", "min": 4, "max": 6 },
       { "id": "shrine", "chance": 0.5 },
       { "id": "recruit", "chance": 0.7 },
+      { "id": "treasure", "count": 1 },
       { "id": "npc_yukio", "count": 1 }
     ],
+    "treasures": ["obsidian_shard", "hp_tonic"],
     "encounters": [
       { "id": "golem", "weight": 6 },
       { "id": "demon", "weight": 4 },

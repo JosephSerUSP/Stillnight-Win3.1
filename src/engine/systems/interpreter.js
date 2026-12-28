@@ -367,6 +367,9 @@ export class InterpreterSystem {
             events.push({ type: 'SET_STATUS', text: "Path opened." });
             events.push({ type: 'PLAY_SOUND', name: 'DAMAGE' });
             events.push({ type: 'WALL_BROKEN', x: event.x, y: event.y });
+            if (Array.isArray(command.onBreak) && command.onBreak.length > 0) {
+                state.push(command.onBreak);
+            }
         }
         events.push({ type: 'UPDATE_UI' });
         return events;

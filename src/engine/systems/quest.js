@@ -115,5 +115,11 @@ export class QuestSystem {
                 }
             }
         }
+        if (Array.isArray(rewards.flags)) {
+            party.storyFlags = party.storyFlags || {};
+            for (const flag of rewards.flags) {
+                party.storyFlags[flag] = true;
+            }
+        }
     }
 }
