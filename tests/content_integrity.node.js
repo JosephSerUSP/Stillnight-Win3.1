@@ -6,11 +6,14 @@ import { fileURLToPath } from 'node:url';
 import { skills } from '../data/skills.js';
 import { states } from '../data/states.js';
 import { passives } from '../data/passives.js';
+import { endings } from '../data/endings.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const PROJECT_ROOT = path.resolve(__dirname, '..');
 const DATA_DIR = path.resolve(__dirname, '../data');
 const GRAPHS_DIR = path.join(DATA_DIR, 'graphs');
+const ASSETS_DIR = path.join(PROJECT_ROOT, 'assets');
 
 const ENGINE_SET_FLAGS = new Set([
     'boss_killed_floor_3',
@@ -236,6 +239,88 @@ test('skills have real effects, valid 5-color elements, and valid status IDs', (
             if (ef.type === 'add_status' || ef.type === 'remove_status') {
                 assert.ok(states[ef.status], `Skill '${id}' references missing status '${ef.status}'`);
             }
+        }
+    }
+});
+
+test('all referenced portraits, location art, event images, and midi tracks exist on disk (case-sensitive)', () => {
+    const listFiles = (rel) => new Set(fs.readdirSync(path.join(ASSETS_DIR, rel)));
+    const portraits = listFiles('portraits');
+    const locationArt = listFiles('locationArt');
+    const eventArt = listFiles('eventArt');
+    const midi = listFiles('midi');
+
+    for (const actor of actors) {
+        if (actor.spriteKey) {
+            assert.ok(
+                portraits.has(`${actor.spriteKey}.png`),
+                `Actor '${actor.id}' portrait '${actor.spriteKey}.png' missing in assets/portraits/`
+            );
+        }
+    }
+
+    for (const gid of graphIndex) {
+        const g = readJson(`graphs/${gid}.json`);
+        if (g.portrait) {
+            assert.ok(
+                portraits.has(`${g.portrait}.png`),
+                `Graph '${gid}' portrait '${g.portrait}.png' missing in assets/portraits/`
+            );
+        }
+    }
+
+    for (const [idx, floor] of maps.entries()) {
+        if (floor.image) {
+            assert.ok(
+                locationArt.has(floor.image),
+                `Map[${idx}] (${floor.title}) image '${floor.image}' missing in assets/locationArt/`
+            );
+        }
+        if (floor.music) {
+            assert.ok(
+                midi.has(`${floor.music}.mid`),
+                `Map[${idx}] (${floor.title}) music '${floor.music}.mid' missing in assets/midi/`
+            );
+        }
+    }
+
+    const walkEvents = (evId, cmds) => {
+        for (const cmd of cmds || []) {
+            if (cmd.image) {
+                assert.ok(
+                    eventArt.has(cmd.image),
+                    `Event '${evId}' image '${cmd.image}' missing in assets/eventArt/`
+                );
+            }
+            if (cmd.type === 'MUSIC' && cmd.name) {
+                assert.ok(
+                    midi.has(`${cmd.name}.mid`),
+                    `Event '${evId}' music '${cmd.name}.mid' missing in assets/midi/`
+                );
+            }
+            for (const opt of cmd.options || []) walkEvents(evId, opt.script);
+            for (const out of cmd.outcomes || []) walkEvents(evId, out.script);
+            walkEvents(evId, cmd.then);
+            walkEvents(evId, cmd.else);
+        }
+    };
+    for (const ev of events) {
+        for (const cmds of Object.values(ev.scripts || {})) walkEvents(ev.id, cmds);
+        walkEvents(ev.id, ev.script);
+    }
+
+    for (const [key, ending] of Object.entries(endings)) {
+        if (ending.image) {
+            assert.ok(
+                eventArt.has(ending.image),
+                `Ending '${key}' image '${ending.image}' missing in assets/eventArt/`
+            );
+        }
+        if (ending.music) {
+            assert.ok(
+                midi.has(`${ending.music}.mid`),
+                `Ending '${key}' music '${ending.music}.mid' missing in assets/midi/`
+            );
         }
     }
 });

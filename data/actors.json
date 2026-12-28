@@ -298,7 +298,7 @@
     "level": 2,
     "role": "Tank",
     "maxHp": 15,
-    "spriteKey": "golem",
+    "spriteKey": "Golem",
     "passives": [
       "rearGuard",
       "goldDigger"
@@ -508,7 +508,7 @@
     "level": 6,
     "role": "Vampire",
     "maxHp": 55,
-    "spriteKey": "vampire",
+    "spriteKey": "Vampire",
     "passives": [],
     "elements": [
       "Red",
