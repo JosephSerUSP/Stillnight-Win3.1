@@ -28,6 +28,7 @@ export * from "./builder.js";
 export * from "./audio_player.js";
 export * from "./quest.js";
 export * from "./chronicle.js";
+export * from "./save_slots.js";
 
 if (typeof window !== 'undefined' && window.location.search.includes("test=true")) {
     window.Window_Formation = Window_Formation;

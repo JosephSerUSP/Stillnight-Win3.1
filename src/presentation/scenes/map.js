@@ -206,6 +206,7 @@ export class Scene_Map extends Scene_Base {
     this.hud.menuNewRun?.addEventListener("click", () => this.confirmNewRun());
     this.hud.menuSaveGame?.addEventListener("click", () => this.saveGameLocal());
     this.hud.menuLoadGame?.addEventListener("click", () => this.loadGameLocal());
+    this.hud.menuSaveSlots?.addEventListener("click", () => this.openSaveSlots());
     this.hud.menuSaveFile?.addEventListener("click", () => this.saveGameFile());
     this.hud.menuLoadFile?.addEventListener("click", () => this.loadGameFile());
     this.hud.menuGameInfo?.addEventListener("click", () => this.openInfo("game"));
@@ -754,29 +755,67 @@ export class Scene_Map extends Scene_Base {
   }
 
   saveGameLocal() {
-    this.saveCheckpoint(false);
+    this.saveCheckpoint(false, 1);
   }
 
   saveGameFile() {
     this.saveCheckpoint(true);
   }
 
-  saveCheckpoint(asFile) {
+  saveCheckpoint(asFile, slotIndex = 1) {
     const activeScene = this.sceneManager.currentScene();
     const canSaveHere = activeScene === this || (activeScene instanceof Scene_Battle && !activeScene.battleBusy);
     if (this.inputLocked || !canSaveHere) {
       this.setStatus("Finish the current event before saving.");
-      return;
+      return false;
     }
     try {
       const text = JSON.stringify(SessionSerializer.toJSON(this.session), null, asFile ? 2 : undefined);
       if (asFile) runStorage.download(text);
-      else runStorage.write(text);
-      this.logMessage(asFile ? "[System] Save file generated." : "[System] Game saved successfully.");
+      else runStorage.writeSlot(slotIndex, text);
+      this.logMessage(
+        asFile
+          ? "[System] Save file generated."
+          : (slotIndex === 1 ? "[System] Game saved successfully." : `[System] Game saved to Slot ${slotIndex}.`)
+      );
       AudioAdapter.play('UI_SELECT');
+      return true;
     } catch (error) {
       this.reportSaveError(error, "Failed to save game.");
+      return false;
     }
+  }
+
+  openSaveSlots() {
+    this.hud.closeMenus();
+    const activeScene = this.sceneManager.currentScene();
+    const canSave = !this.inputLocked && (activeScene === this || (activeScene instanceof Scene_Battle && !activeScene.battleBusy));
+    const refresh = () => {
+      this.hudManager.saveSlotsWindow.setup(
+        { slots: runStorage.listSlots(), canSave },
+        {
+          onSave: (slot) => {
+            if (this.saveCheckpoint(false, slot)) refresh();
+          },
+          onLoad: (slot) => {
+            const raw = runStorage.readSlot(slot);
+            if (!raw) return;
+            this.windowManager.close(this.hudManager.saveSlotsWindow);
+            this.confirmLoad(`Load Slot ${slot}`, () => raw);
+          },
+          onDelete: (slot) => {
+            this.showConfirm(`Delete saved game in Slot ${slot}?`, `Delete Slot ${slot}`, () => {
+              runStorage.clearSlot(slot);
+              this.logMessage(`[System] Cleared Save Slot ${slot}.`);
+              AudioAdapter.play('UI_CANCEL');
+              refresh();
+            });
+          }
+        }
+      );
+    };
+    refresh();
+    this.windowManager.push(this.hudManager.saveSlotsWindow);
   }
 
   loadGameLocal() {

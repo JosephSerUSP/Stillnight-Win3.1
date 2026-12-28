@@ -127,6 +127,12 @@ Coverage: `tests/finale.node.js` and `tests/finale.spec.js`.
 - **Tactical battle HUD**: extended `BattleSystem.getPlannedAction` and `selectBattleScreen`/`selectBattlerView` to project round number, boss/strike banner, flee chance, Front/Back row badges (`[F]`/`[B]`), turn-order badges (`#N`), active status badges (`[PSN 2]`, `[SLP 3]`, etc.), and elemental `WEAK!`/`RES` preview hints while preserving existing DOM stacking contracts.
 - **Inspect stats, Formation clarity & battle shortcuts**: replaced unused `agi`/`luk` fields in `selectBattlerDetails` with real `asp`/`cri`/`eva` stats shown in `Window_Inspect`; documented Front/Back row trade-offs in `Window_Formation`; and added `Enter`/`Space`/`I`/`F`/`A` idle-turn keyboard shortcuts to `Scene_Battle`.
 
+### Multi-Slot Save/Load UX & Manual Test Cleanup (Proposal 4, 2026-12)
+
+- **Multi-slot checkpoints**: extended `runStorage` (`src/infrastructure/run_storage.js`) with 3 local slots (`slotKey`, `readSlot`, `writeSlot`, `clearSlot`, `summarize`, `listSlots`) while keeping Slot 1 bound to `stillnight_save_data` for Quick Save/Load and auto-resume.
+- **Win3.1 Save Slots dialog**: added `Window_SaveSlots` (`src/presentation/windows/save_slots.js`), mounted via `HUDManager`, exposed under `Game → Save Slots...`, and wired through `Scene_Map.openSaveSlots()` with save/load/delete actions, overwrite confirmation, and `[In Battle]` / `[In Dialogue]` / `[Run Over]` / `[Corrupt]` tags.
+- **Cleanup**: removed the 5 obsolete unreferenced scripts under `tests/manual/` and added automated coverage in `tests/improvements.node.js` and `tests/exploration_run.spec.js`.
+
 ### 3-Track Ontological Refactor (2026-12)
 
 - **Track A — True Combat Ontology**: unified `data/elements.json` onto the 5-color pentagon (`Red`/`Green`/`Blue`/`White`/`Black`) with shared `calculateElementMultiplier` (`src/engine/rules/elements.js`); added `poison` to `data/states.js` with negative-`HRG` DoT; implemented `restriction >= 4` action skipping and `removeAtDamage` wake checks; implemented real `CRI`, `EVA`, `DEF`, and Front/Back (`1.15x`/`0.85x`) row modifiers in `BattleSystem`; emitted `hpBefore`/`hpAfter` deltas from `EffectSystem` for live HP gauge animations; moved battle-start passives, fleeing, victory rewards, and post-battle healing into `BattleSystem` / `BattleAdapter`.

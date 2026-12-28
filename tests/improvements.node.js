@@ -18,6 +18,7 @@ import { InterpreterSystem } from '../src/engine/systems/interpreter.js';
 import { BattleSystem } from '../src/engine/systems/battle.js';
 import { skills as authoredSkills } from '../data/skills.js';
 import { passives as authoredPassives } from '../data/passives.js';
+import { runStorage } from '../src/infrastructure/run_storage.js';
 import { ProgressionSystem } from '../src/engine/systems/progression.js';
 import { EncounterRules } from '../src/engine/rules/encounter_rules.js';
 import { EffectSystem } from '../src/engine/rules/effects.js';
@@ -609,4 +610,37 @@ test('Proposal 1: floor treasures, CLEAR_EVENT, MODIFY_PARTY_MAX_HP, flameRebirt
     assert.equal(authoredSkills.flameRebirth.effects.some(e => e.type === 'hp_heal'), true);
     assert.equal(authoredSkills.flameRebirth.effects.some(e => e.type === 'add_status' && e.status === 'regen'), true);
     assert.equal(authoredPassives.etherealBody.traits.some(t => t.code === 'EVA' && t.value === 0.15), true);
+});
+
+test('Proposal 4: runStorage.summarize handles empty, corrupt, and valid v1 checkpoints', () => {
+    assert.equal(runStorage.summarize(null), null);
+    assert.equal(runStorage.summarize(''), null);
+    assert.deepEqual(runStorage.summarize('{bad json'), { corrupt: true });
+    assert.deepEqual(runStorage.summarize(JSON.stringify({ version: 2 })), { corrupt: true });
+
+    const valid = JSON.stringify({
+        version: 1,
+        timestamp: 1700000000000,
+        party: { gold: 77, slots: [{ name: 'Pixie' }, null, null, null, { name: 'Alex', hp: 18 }] },
+        exploration: { floorIndex: 0, floors: [{ title: 'Floor 1: Entry Hall', depth: 1 }], runActive: true },
+        battle: { round: 2, result: null },
+        interpreter: { dialogue: { graphId: 'npc_alicia', currentNodeId: 'talk_hub' } }
+    });
+    assert.deepEqual(runStorage.summarize(valid), {
+        corrupt: false,
+        floorTitle: 'Floor 1: Entry Hall',
+        floorDepth: 1,
+        gold: 77,
+        memberCount: 2,
+        runActive: true,
+        inBattle: true,
+        inDialogue: true,
+        timestamp: 1700000000000
+    });
+
+    assert.equal(runStorage.slotKey(1), 'stillnight_save_data');
+    assert.equal(runStorage.slotKey(2), 'stillnight_save_data_2');
+    assert.equal(runStorage.slotKey(3), 'stillnight_save_data_3');
+    assert.throws(() => runStorage.slotKey(0), RangeError);
+    assert.throws(() => runStorage.slotKey(4), RangeError);
 });

@@ -18,6 +18,7 @@ import {
   Window_StackNav,
   Window_Epilogue,
   Window_Chronicle,
+  Window_SaveSlots,
   WindowLayer
 } from "../windows/index.js";
 
@@ -95,6 +96,9 @@ export class HUDManager {
         this.chronicleWindow = new Window_Chronicle();
         this.windowLayer.addChild(this.chronicleWindow);
 
+        this.saveSlotsWindow = new Window_SaveSlots();
+        this.windowLayer.addChild(this.saveSlotsWindow);
+
         this.setupDefaultCloseHandlers();
     }
 
@@ -114,6 +118,7 @@ export class HUDManager {
         this.questLogWindow.onUserClose = () => close(this.questLogWindow);
         this.epilogueWindow.onUserClose = () => close(this.epilogueWindow);
         this.chronicleWindow.onUserClose = () => close(this.chronicleWindow);
+        this.saveSlotsWindow.onUserClose = () => close(this.saveSlotsWindow);
         this.cardListWindow.onUserClose = () => close(this.cardListWindow);
     }
 

@@ -92,3 +92,37 @@ test('Run Info shows current supplies and closing it returns control to the map'
     await page.keyboard.press('ArrowRight');
     expect(await page.evaluate(() => window.sceneManager.currentScene().map.playerX)).toBe(6);
 });
+
+test('multi-slot save dialog saves, loads, and deletes Slot 2 without disturbing Slot 1', async ({ page }) => {
+    await page.evaluate(() => {
+        window.sceneManager.currentScene().party.gold = 777;
+        window.sceneManager.currentScene().updateAll();
+    });
+
+    await menu(page, 'Game', 'menu-save-slots');
+    const slotsWin = page.locator('#save-slots-window');
+    await expect(slotsWin).toBeVisible();
+    const slot2 = slotsWin.locator('.save-slot-row[data-slot="2"]');
+    await expect(slot2).toContainText('Empty');
+
+    await slot2.getByRole('button', { name: 'Save' }).click();
+    await expect(slot2).toContainText('777G');
+    await slotsWin.getByRole('button', { name: 'Close' }).click();
+
+    await page.evaluate(() => {
+        window.sceneManager.currentScene().party.gold = 12;
+        window.sceneManager.currentScene().updateAll();
+    });
+
+    await menu(page, 'Game', 'menu-save-slots');
+    await slot2.getByRole('button', { name: 'Load' }).click();
+    await page.locator('#confirm-window').getByRole('button', { name: 'OK' }).click();
+    await expect(page.locator('#log-content')).toContainText('Resumed game.');
+    expect(await page.evaluate(() => window.sceneManager.currentScene().party.gold)).toBe(777);
+
+    await menu(page, 'Game', 'menu-save-slots');
+    await slot2.getByRole('button', { name: 'Delete' }).click();
+    await page.locator('#confirm-window').getByRole('button', { name: 'OK' }).click();
+    await expect(slot2).toContainText('Empty');
+    await slotsWin.getByRole('button', { name: 'Close' }).click();
+});

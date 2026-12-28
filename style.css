@@ -1311,6 +1311,53 @@ input:checked + .toggle-slider:before {
 .preview-weak { color: #ff6644; font-weight: bold; }
 .preview-resist { color: #88aacc; }
 
+/* ===== Save Slots Dialog ===== */
+.save-slots-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 4px;
+    flex: 1;
+    overflow-y: auto;
+}
+.save-slot-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 8px;
+    background-color: var(--content-bg);
+    border: 1px solid var(--bezel-shadow);
+    box-shadow: 1px 1px 0 var(--bezel-light) inset, -1px -1px 0 var(--bezel-dark) inset;
+}
+.save-slot-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1;
+}
+.save-slot-title {
+    font-weight: bold;
+    font-size: 11px;
+}
+.save-slot-tag {
+    font-size: 10px;
+    color: var(--accent, #aa5500);
+}
+.save-slot-meta {
+    font-size: 10px;
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.save-slot-actions {
+    display: flex;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
 .epilogue-body { display: flex; flex-direction: column; gap: 6px; max-height: 66vh; overflow-y: auto; }
 .epilogue-image { display: block; width: 100%; image-rendering: pixelated; box-sizing: border-box; border: 1px solid var(--bezel-dark); }
 .epilogue-text.terminal-style { height: auto; flex-shrink: 0; padding: 4px 10px; }

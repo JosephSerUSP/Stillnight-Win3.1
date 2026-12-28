@@ -1,16 +1,85 @@
 const slot = 'stillnight_save_data';
+const SLOT_COUNT = 3;
 
 export const runStorage = {
-    read() {
+    SLOT_COUNT,
+
+    slotKey(slotIndex = 1) {
+        if (!Number.isInteger(slotIndex) || slotIndex < 1 || slotIndex > SLOT_COUNT) {
+            throw new RangeError(`Save slot index must be an integer between 1 and ${SLOT_COUNT}.`);
+        }
+        return slotIndex === 1 ? slot : `${slot}_${slotIndex}`;
+    },
+
+    readSlot(slotIndex = 1) {
         try {
-            return localStorage.getItem(slot);
+            return localStorage.getItem(this.slotKey(slotIndex));
         } catch (error) {
-            console.error("Failed to read save slot:", error);
+            console.error(`Failed to read save slot ${slotIndex}:`, error);
             return null;
         }
     },
+
+    writeSlot(slotIndex, text) {
+        localStorage.setItem(this.slotKey(slotIndex), text);
+    },
+
+    clearSlot(slotIndex) {
+        try {
+            localStorage.removeItem(this.slotKey(slotIndex));
+        } catch (error) {
+            console.error(`Failed to clear save slot ${slotIndex}:`, error);
+        }
+    },
+
+    summarize(raw) {
+        if (!raw) return null;
+        try {
+            const data = JSON.parse(raw);
+            if (!data || data.version !== 1 || !Array.isArray(data.party?.slots) || !Array.isArray(data.exploration?.floors)) {
+                return { corrupt: true };
+            }
+            const floorIdx = data.exploration.floorIndex ?? 0;
+            const floor = data.exploration.floors[floorIdx];
+            const memberCount = data.party.slots.filter(Boolean).length;
+            const runActive = data.exploration.runActive !== undefined
+                ? Boolean(data.exploration.runActive)
+                : (data.party.slots[4]?.hp ?? 1) > 0;
+            return {
+                corrupt: false,
+                floorTitle: floor?.title || `Floor ${floorIdx + 1}`,
+                floorDepth: floor?.depth ?? floorIdx,
+                gold: Number(data.party.gold) || 0,
+                memberCount,
+                runActive,
+                inBattle: Boolean(data.battle && !data.battle.result),
+                inDialogue: Boolean(data.interpreter?.dialogue),
+                timestamp: Number.isFinite(data.timestamp) ? data.timestamp : null
+            };
+        } catch (_err) {
+            return { corrupt: true };
+        }
+    },
+
+    listSlots() {
+        const result = [];
+        for (let i = 1; i <= SLOT_COUNT; i++) {
+            const raw = this.readSlot(i);
+            result.push({
+                slot: i,
+                label: i === 1 ? 'Slot 1 (Quick / Auto-Resume)' : `Slot ${i}`,
+                raw,
+                summary: this.summarize(raw)
+            });
+        }
+        return result;
+    },
+
+    read() {
+        return this.readSlot(1);
+    },
     write(text) {
-        localStorage.setItem(slot, text);
+        this.writeSlot(1, text);
     },
 
     download(text) {
