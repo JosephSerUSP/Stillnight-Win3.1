@@ -49,9 +49,10 @@ export class DungeonGenerator {
      * @param {import("../objects/party.js").Game_Party} party
      * @param {Array} actors
      * @param {import("../core/rng.js").RNG} [rngInstance=this.rng]
+     * @param {Array<Array<string>>|null} [tiles=null]
      * @returns {Array<Object>} List of plain serializable event records.
      */
-    _populateEvents(meta, eventDefs, floorCells, npcData, party, actors, rngInstance = this.rng) {
+    _populateEvents(meta, eventDefs, floorCells, npcData, party, actors, rngInstance = this.rng, tiles = null) {
         const events = [];
         const usedSet = new Set();
 
@@ -65,6 +66,25 @@ export class DungeonGenerator {
              const candidates = floorCells.filter(([x, y]) => !isUsed(x, y));
              if (candidates.length === 0) return null;
              return candidates[randInt(0, candidates.length - 1, rngInstance)];
+        };
+
+        // Helper to pick an unused interior wall cell adjacent to at least one floor tile
+        const pickWallCell = () => {
+            if (!tiles) return null;
+            const candidates = [];
+            for (let y = 1; y < this.MAX_H - 1; y++) {
+                for (let x = 1; x < this.MAX_W - 1; x++) {
+                    if (tiles[y][x] !== '#' || isUsed(x, y)) continue;
+                    const adjFloor =
+                        tiles[y - 1][x] === '.' ||
+                        tiles[y + 1][x] === '.' ||
+                        tiles[y][x - 1] === '.' ||
+                        tiles[y][x + 1] === '.';
+                    if (adjFloor) candidates.push([x, y]);
+                }
+            }
+            if (candidates.length === 0) return null;
+            return candidates[randInt(0, candidates.length - 1, rngInstance)];
         };
 
         if (meta.events) {
@@ -91,7 +111,7 @@ export class DungeonGenerator {
                     count = 1;
 
                 for (let i = 0; i < count; i++) {
-                    const pos = pickCell();
+                    const pos = def.placement === 'wall' ? pickWallCell() : pickCell();
                     if (pos) {
                         const eventData = this._createEventData(def, config, npcData, party, actors, meta.encounters, rngInstance);
                         events.push(createEventRecord(pos[0], pos[1], eventData));
@@ -250,7 +270,7 @@ export class RandomWalkGenerator extends DungeonGenerator {
         }
 
         const startPos = floorCells[floorCells.length - 1];
-        const events = this._populateEvents(meta, eventDefs, floorCells.filter(c => c[0] !== startPos[0] || c[1] !== startPos[1]), npcData, party, actors, r);
+        const events = this._populateEvents(meta, eventDefs, floorCells.filter(c => c[0] !== startPos[0] || c[1] !== startPos[1]), npcData, party, actors, r, tiles);
 
         const floor = {
             id: "F" + (index + 1),
@@ -314,7 +334,7 @@ export class FixedLayoutGenerator extends DungeonGenerator {
 
         // Exclude start pos from random spawns
         const spawnCells = floorCells.filter(c => c[0] !== startX || c[1] !== startY);
-        const events = this._populateEvents(meta, eventDefs, spawnCells, npcData, party, actors, r);
+        const events = this._populateEvents(meta, eventDefs, spawnCells, npcData, party, actors, r, tiles);
 
         const floor = {
             id: "F" + (index + 1),

@@ -324,3 +324,55 @@ test('all referenced portraits, location art, event images, and midi tracks exis
         }
     }
 });
+
+test('all indexed dialogue graphs are reachable from events or nested graph dialogue actions', () => {
+    const referencedGraphs = new Set();
+    const walkEventCmds = (cmds) => {
+        for (const cmd of cmds || []) {
+            if (cmd.type === 'NPC_DIALOGUE' && cmd.id) {
+                referencedGraphs.add(cmd.id);
+            }
+            for (const opt of cmd.options || []) walkEventCmds(opt.script);
+            for (const out of cmd.outcomes || []) walkEventCmds(out.script);
+            walkEventCmds(cmd.then);
+            walkEventCmds(cmd.else);
+        }
+    };
+
+    for (const ev of events) {
+        for (const cmds of Object.values(ev.scripts || {})) walkEventCmds(cmds);
+        walkEventCmds(ev.script);
+    }
+
+    for (const gid of graphIndex) {
+        const g = readJson(`graphs/${gid}.json`);
+        for (const node of Object.values(g.nodes || {})) {
+            if (node.action === 'NPC_DIALOGUE' && node.id) {
+                referencedGraphs.add(node.id);
+            }
+        }
+    }
+
+    for (const gid of graphIndex) {
+        assert.ok(
+            referencedGraphs.has(gid),
+            `Dialogue graph '${gid}' is not referenced by any event or graph NPC_DIALOGUE action`
+        );
+    }
+});
+
+test('all defined passives are assigned to at least one actor', () => {
+    const usedPassives = new Set();
+    for (const actor of actors) {
+        for (const p of actor.passives || []) {
+            if (typeof p === 'string') usedPassives.add(p);
+        }
+    }
+
+    for (const passiveId of Object.keys(passives)) {
+        assert.ok(
+            usedPassives.has(passiveId),
+            `Passive '${passiveId}' in data/passives.js is unused by any actor in data/actors.json`
+        );
+    }
+});

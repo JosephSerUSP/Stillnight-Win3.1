@@ -46,7 +46,8 @@
     "maxHp": 15,
     "spriteKey": "highPixie",
     "passives": [
-      "postBattleHeal"
+      "postBattleHeal",
+      "recoveryXpBonus"
     ],
     "elements": [
       "Green",
@@ -110,7 +111,8 @@
     "maxHp": 12,
     "spriteKey": "angel",
     "passives": [
-      "holyAura"
+      "holyAura",
+      "seeTraps"
     ],
     "elements": [
       "White",
@@ -143,7 +145,8 @@
     "maxHp": 16,
     "spriteKey": "archangel",
     "passives": [
-      "holyAura"
+      "holyAura",
+      "seeTraps"
     ],
     "elements": [
       "White",
@@ -481,7 +484,8 @@
     "maxHp": 12,
     "spriteKey": "larva",
     "passives": [
-      "parasite"
+      "parasite",
+      "fleeChanceBonus"
     ],
     "elements": [
       "Red"
@@ -509,7 +513,10 @@
     "role": "Vampire",
     "maxHp": 55,
     "spriteKey": "Vampire",
-    "passives": [],
+    "passives": [
+      "dealDamageMod",
+      "moveHeal"
+    ],
     "elements": [
       "Red",
       "Black"
@@ -601,6 +608,9 @@
     "level": 12,
     "maxHp": 40,
     "role": "Assassin",
+    "passives": [
+      "battleStartDamage"
+    ],
     "elements": [
       "Black"
     ],

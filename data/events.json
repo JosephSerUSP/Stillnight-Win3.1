@@ -169,6 +169,28 @@
     }
   },
   {
+    "id": "npc_yukio",
+    "type": "npc",
+    "symbol": "Y",
+    "cssClass": "tile-npc-yukio",
+    "trigger": "touch",
+    "scripts": {
+        "onEnter": [{ "type": "NPC_DIALOGUE", "id": "npc_yukio" }]
+    }
+  },
+  {
+    "id": "breakable_wall",
+    "type": "wall",
+    "symbol": " ",
+    "cssClass": "",
+    "trigger": "touch",
+    "isObstacle": true,
+    "placement": "wall",
+    "scripts": {
+        "onInteract": [{ "type": "BREAKABLE_WALL", "hp": 2 }]
+    }
+  },
+  {
     "id": "trap",
     "type": "trap",
     "symbol": "T",
@@ -338,7 +360,22 @@
     "cssClass": "tile-house",
     "trigger": "touch",
     "scripts": {
-        "onEnter": [{ "type": "TEXT", "text": "This abandoned house is now your home. It's safe here.", "style": "terminal" }]
+        "onEnter": [
+            { "type": "TEXT", "title": "Abandoned House", "text": "This abandoned house is now your home. It's safe here.", "style": "terminal" },
+            { "type": "CHOICE", "options": [
+                {
+                    "label": "Rest at home (Restore HP & MP)",
+                    "script": [
+                        { "type": "HEAL_PARTY", "message": "You rest by the cold hearth until your party recovers." },
+                        { "type": "RESTORE_COMMANDER_MP", "message": "Commander MP restored and lingering weakness lifted." }
+                    ]
+                },
+                {
+                    "label": "Step outside",
+                    "script": [{ "type": "LOG", "text": "You leave the quiet house behind." }]
+                }
+            ]}
+        ]
     }
   },
   {
@@ -358,7 +395,22 @@
     "cssClass": "tile-temple",
     "trigger": "touch",
     "scripts": {
-        "onEnter": [{ "type": "TEXT", "text": "The temple is quiet. You feel a sense of peace.", "style": "terminal" }]
+        "onEnter": [
+            { "type": "TEXT", "title": "Temple of Stillnight", "text": "The temple is quiet. You feel a sense of peace.", "style": "terminal" },
+            { "type": "CHOICE", "options": [
+                {
+                    "label": "Pray at the altar (Restore HP & MP)",
+                    "script": [
+                        { "type": "HEAL_PARTY", "message": "Pale light washes across the altar, restoring your party." },
+                        { "type": "RESTORE_COMMANDER_MP", "message": "Your spirit steadies. Commander MP restored and weakness cleansed." }
+                    ]
+                },
+                {
+                    "label": "Leave quietly",
+                    "script": [{ "type": "LOG", "text": "You bow your head and step back into the street." }]
+                }
+            ]}
+        ]
     }
   },
   {

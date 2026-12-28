@@ -89,7 +89,8 @@
       { "id": "npc_dungeon_merchant", "chance": 0.5 },
       { "id": "recruit", "chance": 0.6 },
       { "id": "trap", "min": 1, "max": 2 },
-      { "id": "treasure", "chance": 0.5 }
+      { "id": "treasure", "chance": 0.5 },
+      { "id": "breakable_wall", "count": 1 }
     ],
     "treasures": ["hp_tonic", "sigil_ink", "glittering_teardrop"],
     "encounters": [
@@ -111,7 +112,8 @@
       { "id": "recovery", "chance": 0.3 },
       { "id": "enemy", "min": 4, "max": 6 },
       { "id": "shrine", "chance": 0.5 },
-      { "id": "recruit", "chance": 0.7 }
+      { "id": "recruit", "chance": 0.7 },
+      { "id": "npc_yukio", "count": 1 }
     ],
     "encounters": [
       { "id": "golem", "weight": 6 },
@@ -197,6 +199,7 @@
       { "id": "eternal_warden", "x": 9, "y": 2 },
       { "id": "recovery", "x": 3, "y": 8 },
       { "id": "treasure", "x": 15, "y": 8 },
+      { "id": "breakable_wall", "x": 11, "y": 7 },
       { "id": "enemy", "min": 1, "max": 2 }
     ],
     "treasures": ["elixir_of_insight", "hp_tonic", "sigil_ink"],

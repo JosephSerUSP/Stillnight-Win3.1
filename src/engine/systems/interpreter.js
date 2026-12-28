@@ -19,6 +19,7 @@ export class InterpreterSystem {
             'NPC_DIALOGUE': this._handleNpcDialogue,
             'DESCEND': this._handleDescend,
             'HEAL_PARTY': this._handleHealParty,
+            'RESTORE_COMMANDER_MP': this._handleRestoreCommanderMp,
             'DAMAGE_PARTY': this._handleDamageParty,
             'GIVE_GOLD': this._handleGiveGold,
             'TAKE_GOLD': this._handleTakeGold,
@@ -179,6 +180,24 @@ export class InterpreterSystem {
         }
 
         events.push({ type: 'SET_STATUS', text: "Recovered HP." });
+        events.push({ type: 'PLAY_SOUND', name: 'HEAL' });
+        events.push({ type: 'UPDATE_UI' });
+        return events;
+    }
+
+    _handleRestoreCommanderMp(_state, command, session) {
+        const events = [];
+        if (session.party) {
+            if (session.party.summoner) {
+                session.party.summoner.mp = session.party.summoner.maxMp;
+            }
+            for (const member of session.party.members || []) {
+                if (typeof member.removeState === 'function') {
+                    member.removeState('weakened');
+                }
+            }
+            events.push({ type: 'LOG', text: command.message || "Commander MP restored." });
+        }
         events.push({ type: 'PLAY_SOUND', name: 'HEAL' });
         events.push({ type: 'UPDATE_UI' });
         return events;
