@@ -68,7 +68,7 @@ export class EncounterAdapter {
                             enemies.push(new Game_Battler(tpl, depth, true));
                         } else {
                             // Fallback
-                            const ordinary = actors.filter(a => a.role !== 'Boss' && a.role !== 'Summoner');
+                            const ordinary = actors.filter(a => a.role !== 'Boss' && a.role !== 'Summoner' && a.role !== 'None');
                             const pool = ordinary.length > 0 ? ordinary : actors;
                             const randomTpl = pool[randInt(0, pool.length - 1, r)];
                             enemies.push(new Game_Battler(randomTpl, depth, true));
@@ -77,7 +77,7 @@ export class EncounterAdapter {
                 }
             } else {
                 // Fallback: Random from all ordinary actors
-                const ordinary = actors.filter(a => a.role !== 'Boss' && a.role !== 'Summoner');
+                const ordinary = actors.filter(a => a.role !== 'Boss' && a.role !== 'Summoner' && a.role !== 'None');
                 const pool = ordinary.length > 0 ? ordinary : actors;
                 const maxEnemies = 2;
                 const enemyCount = randInt(1, maxEnemies, r);

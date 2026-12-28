@@ -214,7 +214,8 @@ export class Window_Battle extends Window_Base {
     enemies.forEach((e) => {
         const primaryElements = getPrimaryElements(e.elements);
         const elementAscii = primaryElements.map(el => elementToAscii(el)).join('');
-        this.appendLog(` - ${e.name} (${e.role}, ${elementAscii})`);
+        const suffix = elementAscii ? `${e.role}, ${elementAscii}` : e.role;
+        this.appendLog(` - ${e.name} (${suffix})`);
     });
   }
 

@@ -319,20 +319,23 @@ test('Yukio Floor 3 contract quest accepts, consumes obsidian_shard, and rewards
     await page.locator('#quest-window').getByRole('button', { name: /Accept/i }).click();
     await page.locator('#event-window').getByRole('button', { name: 'Leave' }).click();
 
-    await page.evaluate(() => {
+    const shardsBefore = await page.evaluate(() => {
         const mapScene = window.sceneManager.currentScene();
+        const before = mapScene.party.inventory.filter(i => i.id === 'obsidian_shard').length;
         const shard = mapScene.dataManager.items.find(i => i.id === 'obsidian_shard');
         mapScene.party.inventory.push({ ...shard });
         mapScene.interpreter.dialogueHandler.openNpcEvent('npc_yukio');
+        return before;
     });
 
     await page.locator('#event-window').getByRole('button', { name: 'Continue' }).click();
-    await page.waitForFunction(() => {
+    await page.waitForFunction((expectedShards) => {
         const mapScene = window.sceneManager.currentScene();
+        const remaining = mapScene.party.inventory.filter(i => i.id === 'obsidian_shard').length;
         return mapScene.party.storyFlags.yukio_contract_done === true &&
             mapScene.party.hasItem('wind_charm') &&
-            !mapScene.party.hasItem('obsidian_shard');
-    });
+            remaining === expectedShards;
+    }, shardsBefore);
     const gold = await page.evaluate(() => window.sceneManager.currentScene().party.gold);
     expect(gold).toBeGreaterThanOrEqual(120);
 });

@@ -8,6 +8,7 @@ import { advanceChaser, createEventRecord } from '../src/engine/rules/exploratio
 import { calculateElementMultiplier } from '../src/engine/rules/elements.js';
 import { useConsumableItem } from '../src/engine/rules/item_use.js';
 import { BattleAdapter } from '../src/adapters/battle_adapter.js';
+import { EncounterAdapter } from '../src/adapters/encounter_adapter.js';
 import { GameSession } from '../src/engine/session/game_session.js';
 import { InterpreterState } from '../src/engine/session/interpreter_state.js';
 import { Registry, createContentCatalog } from '../src/engine/data/registry.js';
@@ -933,4 +934,23 @@ test('QuestSystem.completeQuest awards XP, returns levelUps, and sets reward fla
     assert.equal(party.hasItem('wind_charm'), true);
     assert.equal(party.hasItem('obsidian_shard'), false);
     assert.equal(fallen.xp, 0);
+});
+
+test('EncounterAdapter fallback excludes Boss, Summoner, and None (egg) roles', () => {
+    const actors = [
+        { id: 'eternalWarden', name: 'Eternal Warden', role: 'Boss', maxHp: 100 },
+        { id: 'summoner', name: 'Alex', role: 'Summoner', maxHp: 18 },
+        { id: 'egg', name: 'Egg', role: 'None', maxHp: 5 },
+        { id: 'imp', name: 'Imp', role: 'Attacker', maxHp: 8 }
+    ];
+    for (let seed = 1; seed <= 10; seed++) {
+        const enemies = EncounterAdapter.generateEnemies({}, null, 1, null, {
+            rng: new RNG(seed),
+            content: { get: (k) => (k === 'actors' ? actors : null) }
+        });
+        assert.ok(enemies.length >= 1);
+        for (const e of enemies) {
+            assert.equal(e.role, 'Attacker');
+        }
+    }
 });

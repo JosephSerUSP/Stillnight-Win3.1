@@ -7,7 +7,8 @@
   "scripts": {
     "test": "npx playwright test",
     "harness": "node tests/harness.js",
-    "lint": "eslint src/"
+    "lint": "eslint src/",
+    "check": "npm run lint && npm run harness && node --test tests/exploration_turns.node.js tests/finale.node.js tests/improvements.node.js tests/content_integrity.node.js && node tests/test_battle_selector.js && node tests/test_encounter_adapter.js && node tests/test_graph_system.js && node tests/test_serialization.js"
   },
   "keywords": [],
   "author": "",
