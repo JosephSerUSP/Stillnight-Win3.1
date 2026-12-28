@@ -15,7 +15,8 @@ export class Window_Confirm extends Window_Base {
     this.content.appendChild(this.messageEl);
 
     this.btnOk = this.addButton("OK", () => {});
-    this.btnCancel = this.addButton("Cancel", () => this.onUserClose());
+    this.btnCancel = this.addButton("Cancel", null);
+    this.btnCancel.onclick = () => this.onUserClose();
   }
 }
 

@@ -2,6 +2,48 @@ import { Window_Base } from "./base.js";
 import { createBattlerNameLabel, renderElements, createInteractiveLabel, createGauge, setPortrait } from "./utils.js";
 import { UI } from "./builder.js";
 
+function createListColumn(title, items, renderer) {
+    const col = document.createElement("div");
+    col.style.flex = "1";
+    col.style.minWidth = "0";
+
+    const header = document.createElement("div");
+    header.textContent = title;
+    header.style.fontWeight = "bold";
+    header.style.marginBottom = "4px";
+    header.style.borderBottom = "1px solid var(--bezel-light)";
+    col.appendChild(header);
+
+    const list = document.createElement("div");
+    list.style.display = "flex";
+    list.style.flexDirection = "column";
+    list.style.gap = "2px";
+
+    if (items && items.length > 0) {
+        items.forEach(item => {
+            const row = document.createElement("div");
+            row.style.whiteSpace = "nowrap";
+            row.style.overflow = "hidden";
+            row.style.textOverflow = "ellipsis";
+
+            const content = renderer(item);
+            if (typeof content === 'string') {
+                row.textContent = content;
+            } else {
+                row.appendChild(content);
+            }
+            list.appendChild(row);
+        });
+    } else {
+        const empty = document.createElement("div");
+        empty.textContent = "—";
+        empty.className = "text-muted";
+        list.appendChild(empty);
+    }
+    col.appendChild(list);
+    return col;
+}
+
 /**
  * @class Window_Inspect
  */
@@ -115,7 +157,8 @@ export class Window_Inspect extends Window_Base {
       hpText.style.minWidth = "50px";
 
       const hpGauge = createGauge({ height: "8px", color: "var(--gauge-hp)", width: "100%" });
-      hpGauge.fill.style.width = `${Math.max(0, (memberView.hp / memberView.maxHp) * 100)}%`;
+      const hpPercent = memberView.maxHp > 0 ? Math.min(100, Math.max(0, (memberView.hp / memberView.maxHp) * 100)) : 0;
+      hpGauge.fill.style.width = `${hpPercent}%`;
 
       hpContainer.appendChild(hpText);
       hpContainer.appendChild(hpGauge.container);
@@ -185,55 +228,8 @@ export class Window_Inspect extends Window_Base {
       listsContainer.style.marginTop = "8px";
       listsContainer.style.marginBottom = "8px";
 
-      // Helper to create list column
-      const createListColumn = (title, items, renderer) => {
-          const col = document.createElement("div");
-          col.style.flex = "1";
-          col.style.minWidth = "0"; // Enable truncation in flex child
-
-          const header = document.createElement("div");
-          header.textContent = title;
-          header.style.fontWeight = "bold";
-          header.style.marginBottom = "4px";
-          header.style.borderBottom = "1px solid var(--bezel-light)";
-          col.appendChild(header);
-
-          const list = document.createElement("div");
-          list.style.display = "flex";
-          list.style.flexDirection = "column";
-          list.style.gap = "2px";
-
-          if (items && items.length > 0) {
-              items.forEach(item => {
-                  const row = document.createElement("div");
-                  row.style.whiteSpace = "nowrap";
-                  row.style.overflow = "hidden";
-                  row.style.textOverflow = "ellipsis";
-
-                  const content = renderer(item);
-                  if (typeof content === 'string') {
-                      row.textContent = content;
-                  } else {
-                      row.appendChild(content);
-                  }
-                  list.appendChild(row);
-              });
-          } else {
-               const empty = document.createElement("div");
-               empty.textContent = "—";
-               empty.className = "text-muted";
-               list.appendChild(empty);
-          }
-          col.appendChild(list);
-          return col;
-      };
-
       // Skills Column
       const skillsCol = createListColumn("Skills", memberView.skills || [], (skillView) => {
-          // skillView is an object { name, tooltip, ... } prepared by selector
-          // createInteractiveLabel expects data (skill object) and type 'skill'
-          // It uses description or name for display.
-          // Since we passed tooltipText in options, it should use that.
           return createInteractiveLabel(skillView, 'skill', { tooltipText: skillView.tooltip });
       });
 
@@ -394,56 +390,12 @@ export class Window_Evolution extends Window_Base {
       listsContainer.style.marginTop = "8px";
       listsContainer.style.marginBottom = "8px";
 
-      // Helper to create list column
-      const createListColumn = (title, items, renderer) => {
-          const col = document.createElement("div");
-          col.style.flex = "1";
-          col.style.minWidth = "0"; // Enable truncation in flex child
-
-          const header = document.createElement("div");
-          header.textContent = title;
-          header.style.fontWeight = "bold";
-          header.style.marginBottom = "4px";
-          header.style.borderBottom = "1px solid var(--bezel-light)";
-          col.appendChild(header);
-
-          const list = document.createElement("div");
-          list.style.display = "flex";
-          list.style.flexDirection = "column";
-          list.style.gap = "2px";
-
-          if (items && items.length > 0) {
-              items.forEach(item => {
-                  const row = document.createElement("div");
-                  row.style.whiteSpace = "nowrap";
-                  row.style.overflow = "hidden";
-                  row.style.textOverflow = "ellipsis";
-
-                  const content = renderer(item);
-                  if (typeof content === 'string') {
-                      row.textContent = content;
-                  } else {
-                      row.appendChild(content);
-                  }
-                  list.appendChild(row);
-              });
-          } else {
-               const empty = document.createElement("div");
-               empty.textContent = "—";
-               empty.className = "text-muted";
-               list.appendChild(empty);
-          }
-          col.appendChild(list);
-          return col;
-      };
-
       // Skills Column
       const skillsCol = createListColumn("Skills", battlerView.skills || [], (skillView) => {
-            // skillView is now an object from selectBattlerDetails
             if (skillView.name) {
                 return createInteractiveLabel(skillView, 'skill', { tooltipText: skillView.tooltip });
             }
-            return skillView; // Fallback if string
+            return skillView;
       });
 
       // Passives Column

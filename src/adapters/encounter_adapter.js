@@ -14,7 +14,7 @@ export class EncounterAdapter {
      * @param {Object} mapFloor - The floor data object.
      * @param {Object|string} encounterData - Specific encounter ID or config.
      * @param {number} depth - Dungeon depth.
-     * @param {import("../managers/data.js").DataManager} _dataManager - Legacy DataManager (fallback).
+     * @param {Object} _dataManager - Optional content loader fallback.
      * @returns {Array<Game_Battler>} List of enemy instances.
      */
     static generateEnemies(mapFloor, encounterData, depth, _dataManager) {
@@ -66,18 +66,21 @@ export class EncounterAdapter {
                             enemies.push(new Game_Battler(tpl, depth, true));
                         } else {
                             // Fallback
-                            const randomTpl = actors[randInt(0, actors.length - 1)];
-                             enemies.push(new Game_Battler(randomTpl, depth, true));
+                            const ordinary = actors.filter(a => a.role !== 'Boss' && a.role !== 'Summoner');
+                            const pool = ordinary.length > 0 ? ordinary : actors;
+                            const randomTpl = pool[randInt(0, pool.length - 1)];
+                            enemies.push(new Game_Battler(randomTpl, depth, true));
                         }
                     }
                 }
             } else {
-                // Fallback: Random from all actors
-                const ordinary = actors.filter(a => a.role !== 'Boss');
+                // Fallback: Random from all ordinary actors
+                const ordinary = actors.filter(a => a.role !== 'Boss' && a.role !== 'Summoner');
+                const pool = ordinary.length > 0 ? ordinary : actors;
                 const maxEnemies = 2;
                 const enemyCount = randInt(1, maxEnemies);
                 for (let i = 0; i < enemyCount; i++) {
-                  const tpl = ordinary[randInt(0, ordinary.length - 1)];
+                  const tpl = pool[randInt(0, pool.length - 1)];
                   enemies.push(new Game_Battler(tpl, depth, true));
                 }
             }

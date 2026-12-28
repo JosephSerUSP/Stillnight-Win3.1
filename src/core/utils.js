@@ -137,13 +137,39 @@ export function getIconStyle(iconId) {
  */
 export function pickWeighted(options) {
   if (!options || options.length === 0) return null;
-  const totalWeight = options.reduce((sum, opt) => sum + (opt.weight || 1), 0);
+  const totalWeight = options.reduce((sum, opt) => sum + (opt.weight ?? 1), 0);
   let r = rng.random() * totalWeight;
   for (const opt of options) {
-    r -= (opt.weight || 1);
-    if (r <= 0) return opt;
+    const w = opt.weight ?? 1;
+    if (w <= 0) continue;
+    r -= w;
+    if (r < 0) return opt;
   }
   return options[options.length - 1];
+}
+
+/**
+ * Escapes HTML special characters so untrusted or dynamic text can be inserted safely.
+ * @param {*} value
+ * @returns {string}
+ */
+export function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/**
+ * Validates an asset key (e.g., portrait spriteKey) for safe interpolation in CSS url(...).
+ * @param {*} key
+ * @returns {string}
+ */
+export function sanitizeAssetKey(key) {
+  const str = String(key ?? "");
+  return /^[A-Za-z0-9_-]+$/.test(str) ? str : "";
 }
 
 /**
@@ -188,17 +214,172 @@ export const Graphics = {
   },
 };
 
+const SAFE_MATH_FUNCS = {
+    floor: Math.floor,
+    ceil: Math.ceil,
+    round: Math.round,
+    max: Math.max,
+    min: Math.min,
+    abs: Math.abs
+};
+
+const BLOCKED_PROPS = new Set(['__proto__', 'constructor', 'prototype']);
+
 /**
- * Safely evaluates a formula string.
- * @param {string} formula - The formula (e.g. "a.atk * 4").
+ * Safely evaluates a simple arithmetic formula string without `eval`/`new Function`.
+ * Supports numbers, `+ - * / %`, unary `+ -`, parentheses, `a.*` / `b.*` lookups,
+ * and `Math.floor|ceil|round|max|min|abs`.
+ * @param {string} formula - The formula (e.g. "6 + 1.2 * a.level").
  * @param {Object} a - The source/attacker context.
  * @param {Object} [b={}] - The target/defender context.
- * @returns {number} The result.
+ * @returns {number} The result (or 0 on invalid formulas).
  */
 export function evaluateFormula(formula, a, b = {}) {
+    if (typeof formula === 'number') return Number.isFinite(formula) ? formula : 0;
+    if (typeof formula !== 'string') return 0;
+
     try {
-        const f = new Function("a", "b", "return " + formula);
-        return f(a, b);
+        const src = formula.trim();
+        if (!src) return 0;
+
+        // Tokenize
+        const tokens = [];
+        let i = 0;
+        while (i < src.length) {
+            const ch = src[i];
+            if (/\s/.test(ch)) {
+                i++;
+                continue;
+            }
+            if (/[0-9.]/.test(ch)) {
+                let numStr = "";
+                while (i < src.length && /[0-9.]/.test(src[i])) numStr += src[i++];
+                const num = Number(numStr);
+                if (!Number.isFinite(num)) throw new Error(`Invalid number '${numStr}'`);
+                tokens.push({ type: 'num', value: num });
+                continue;
+            }
+            if (/[A-Za-z_]/.test(ch)) {
+                let id = "";
+                while (i < src.length && /[A-Za-z0-9_]/.test(src[i])) id += src[i++];
+                tokens.push({ type: 'id', value: id });
+                continue;
+            }
+            if ("+-*/%().,".includes(ch)) {
+                tokens.push({ type: 'op', value: ch });
+                i++;
+                continue;
+            }
+            throw new Error(`Unexpected character '${ch}'`);
+        }
+
+        let pos = 0;
+        const peek = () => tokens[pos] || null;
+        const consume = () => tokens[pos++];
+
+        const parseExpr = () => {
+            let left = parseTerm();
+            while (peek()?.type === 'op' && (peek().value === '+' || peek().value === '-')) {
+                const op = consume().value;
+                const right = parseTerm();
+                left = op === '+' ? left + right : left - right;
+            }
+            return left;
+        };
+
+        const parseTerm = () => {
+            let left = parseUnary();
+            while (peek()?.type === 'op' && (peek().value === '*' || peek().value === '/' || peek().value === '%')) {
+                const op = consume().value;
+                const right = parseUnary();
+                if (op === '*') left *= right;
+                else if (op === '/') left = right === 0 ? 0 : left / right;
+                else left = right === 0 ? 0 : left % right;
+            }
+            return left;
+        };
+
+        const parseUnary = () => {
+            if (peek()?.type === 'op' && (peek().value === '+' || peek().value === '-')) {
+                const op = consume().value;
+                const val = parseUnary();
+                return op === '-' ? -val : val;
+            }
+            return parsePrimary();
+        };
+
+        const parsePrimary = () => {
+            const tok = peek();
+            if (!tok) throw new Error("Unexpected end of formula");
+
+            if (tok.type === 'num') {
+                consume();
+                return tok.value;
+            }
+
+            if (tok.type === 'op' && tok.value === '(') {
+                consume();
+                const val = parseExpr();
+                const close = consume();
+                if (!close || close.type !== 'op' || close.value !== ')') {
+                    throw new Error("Expected closing ')'");
+                }
+                return val;
+            }
+
+            if (tok.type === 'id') {
+                consume();
+                if (tok.value === 'Math') {
+                    const dot = consume();
+                    const fnTok = consume();
+                    const open = consume();
+                    if (dot?.value !== '.' || fnTok?.type !== 'id' || open?.value !== '(') {
+                        throw new Error("Invalid Math call");
+                    }
+                    const fn = Object.prototype.hasOwnProperty.call(SAFE_MATH_FUNCS, fnTok.value)
+                        ? SAFE_MATH_FUNCS[fnTok.value]
+                        : null;
+                    if (!fn) throw new Error(`Disallowed Math function '${fnTok.value}'`);
+                    const args = [];
+                    if (peek()?.value !== ')') {
+                        args.push(parseExpr());
+                        while (peek()?.value === ',') {
+                            consume();
+                            args.push(parseExpr());
+                        }
+                    }
+                    const close = consume();
+                    if (close?.value !== ')') throw new Error("Expected closing ')'");
+                    return fn(...args);
+                }
+
+                if (tok.value !== 'a' && tok.value !== 'b') {
+                    throw new Error(`Disallowed identifier '${tok.value}'`);
+                }
+                let curr = tok.value === 'a' ? (a || {}) : (b || {});
+                while (peek()?.type === 'op' && peek().value === '.') {
+                    consume();
+                    const propTok = consume();
+                    if (!propTok || propTok.type !== 'id' || BLOCKED_PROPS.has(propTok.value)) {
+                        throw new Error(`Invalid property access '${propTok?.value}'`);
+                    }
+                    curr = curr != null && Object.prototype.hasOwnProperty.call(curr, propTok.value)
+                        ? curr[propTok.value]
+                        : (curr != null ? curr[propTok.value] : undefined);
+                    if (typeof curr === 'function') throw new Error("Function property access disallowed");
+                }
+                const num = Number(curr);
+                return Number.isFinite(num) ? num : 0;
+            }
+
+            throw new Error(`Unexpected token '${tok.value}'`);
+        };
+
+        const result = parseExpr();
+        if (pos !== tokens.length) {
+            throw new Error(`Unexpected trailing token '${tokens[pos].value}'`);
+        }
+        return Number.isFinite(result) ? result : 0;
     } catch (e) {
         console.error("Formula error:", formula, e);
         return 0;

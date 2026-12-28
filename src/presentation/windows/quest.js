@@ -120,6 +120,11 @@ export class Window_Quest extends Window_Base {
                 li.appendChild(document.createTextNode(`x${quest.rewards.gold}`));
                 this.rewardList.appendChild(li);
             }
+            if (quest.rewards.xp) {
+                const li = document.createElement('li');
+                li.textContent = `XP: +${quest.rewards.xp}`;
+                this.rewardList.appendChild(li);
+            }
             if (Array.isArray(quest.rewards.items)) {
                 for (const item of quest.rewards.items) {
                     const li = document.createElement('li');
@@ -202,6 +207,7 @@ export class Window_Quest extends Window_Base {
     attachInputListener() {
         if (this._inputListener) return;
         this._inputListener = (e) => {
+            if (!this.overlay?.classList.contains('active') || this.overlay.classList.contains('window--dimmed')) return;
             if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
                 e.preventDefault();
                 this.moveSelection(-1);
@@ -287,7 +293,7 @@ export class Window_QuestLog extends Window_Selectable {
                                              props: { style: { flexDirection: 'column', flex: '1' } },
                                              children: [
                                                  { type: 'label', props: { tag: 'h3', className: 'quest-detail-title', text: '', style: { marginTop: '0' } } },
-                                                 { type: 'label', props: { tag: 'div', className: 'quest-detail-subtitle', text: '', style: { fontSize: '0.9em', color: '#aaa', marginBottom: '8px' } } },
+                                                 { type: 'label', props: { tag: 'div', className: 'quest-detail-subtitle', text: '', style: { fontSize: '0.9em', color: 'var(--text-dim)', marginBottom: '8px' } } },
                                                  { type: 'label', props: { tag: 'p', className: 'quest-detail-summary', text: '' } }
                                              ]
                                          }
@@ -363,7 +369,7 @@ export class Window_QuestLog extends Window_Selectable {
             const empty = document.createElement('div');
             empty.textContent = "No quests.";
             empty.style.padding = "8px";
-            empty.style.color = "#888";
+            empty.style.color = "var(--text-dim)";
             this.listEl.appendChild(empty);
             return;
         }
@@ -434,6 +440,11 @@ export class Window_QuestLog extends Window_Selectable {
                 li.appendChild(document.createTextNode(`x${quest.rewards.gold}`));
                 this.detailRewards.appendChild(li);
              }
+             if (quest.rewards.xp) {
+                const li = document.createElement('li');
+                li.textContent = `XP: +${quest.rewards.xp}`;
+                this.detailRewards.appendChild(li);
+             }
              if (Array.isArray(quest.rewards.items)) {
                 for (const item of quest.rewards.items) {
                     const li = document.createElement('li');
@@ -462,7 +473,7 @@ export class Window_QuestLog extends Window_Selectable {
     attachInputListener() {
         if (this._inputListener) return;
         this._inputListener = (e) => {
-            if (!this.isFullyOpen) return;
+            if (!this.isFullyOpen || !this.overlay?.classList.contains('active') || this.overlay.classList.contains('window--dimmed')) return;
 
             if (e.key === 'ArrowUp') {
                 e.preventDefault();
@@ -476,9 +487,6 @@ export class Window_QuestLog extends Window_Selectable {
             } else if (e.key === 'ArrowRight') {
                 e.preventDefault();
                 if (this.currentTab === 'active') this.switchTab('completed');
-            } else if (e.key === 'Escape') {
-                e.preventDefault();
-                this.onUserClose();
             }
         };
         document.addEventListener('keydown', this._inputListener);

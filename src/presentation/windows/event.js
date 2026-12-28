@@ -1,6 +1,17 @@
 import { Window_Base } from "./base.js";
 import { setPortrait, createIcon } from "./utils.js";
-import { Graphics } from "../../core/utils.js";
+import { Graphics, escapeHtml } from "../../core/utils.js";
+
+const ALLOWED_INLINE_TAGS = new Set(['br', 'b', 'i', 'em', 'strong']);
+
+function sanitizeInlineTag(tag) {
+  const match = /^<\s*(\/?)\s*([a-zA-Z]+)\s*(\/?)\s*>$/.exec(tag);
+  if (!match) return null;
+  const name = match[2].toLowerCase();
+  if (!ALLOWED_INLINE_TAGS.has(name)) return null;
+  if (name === 'br') return '<br>';
+  return match[1] ? `</${name}>` : `<${name}>`;
+}
 
 /**
  * @class Window_Recruit
@@ -96,6 +107,10 @@ export class Window_Event extends Window_Base {
     // Keyboard Navigation
     this._inputListener = null;
     this._selectedIndex = 0;
+    this._choiceDelayTimeout = null;
+    this._pendingTypewriter = null;
+    this._typewriterInterval = null;
+    this._isTyping = false;
   }
 
   onOpenComplete() {
@@ -147,6 +162,8 @@ export class Window_Event extends Window_Base {
   }
 
   show(data) {
+      this.cancelTypewriter();
+      this.removeInputListener();
       // Clear lingering choices immediately to prevent layout jumps/stale interactions
       this.footer.innerHTML = "";
 
@@ -262,8 +279,10 @@ export class Window_Event extends Window_Base {
       const onComplete = () => {
           // Add a small delay before showing choices to prevent accidental double-clicks
           // from skipping text directly into a choice selection.
-          setTimeout(() => {
-              if (this.element.parentNode) { // Ensure window is still active
+          if (this._choiceDelayTimeout) clearTimeout(this._choiceDelayTimeout);
+          this._choiceDelayTimeout = setTimeout(() => {
+              this._choiceDelayTimeout = null;
+              if (this.overlay?.classList.contains('active')) {
                    this.setChoicesVisible(true);
                    this.resetSelection();
                    this.attachInputListener();
@@ -280,6 +299,7 @@ export class Window_Event extends Window_Base {
               onComplete
           };
       }
+      this.attachInputListener();
   }
 
   setChoicesVisible(visible) {
@@ -329,6 +349,14 @@ export class Window_Event extends Window_Base {
   attachInputListener() {
       if (this._inputListener) return;
       this._inputListener = (e) => {
+          if (!this.overlay?.classList.contains('active') || this.overlay.classList.contains('window--dimmed')) return;
+          if (this._isTyping) {
+              if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  this.finishTyping();
+              }
+              return;
+          }
           if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
               e.preventDefault();
               this.moveSelection(-1);
@@ -350,7 +378,22 @@ export class Window_Event extends Window_Base {
        }
   }
 
+  cancelTypewriter() {
+      if (this._typewriterInterval) {
+          clearInterval(this._typewriterInterval);
+          this._typewriterInterval = null;
+      }
+      if (this._choiceDelayTimeout) {
+          clearTimeout(this._choiceDelayTimeout);
+          this._choiceDelayTimeout = null;
+      }
+      this._pendingTypewriter = null;
+      this._isTyping = false;
+      this._onComplete = null;
+  }
+
   close() {
+      this.cancelTypewriter();
       this.removeInputListener();
       super.close();
   }
@@ -410,14 +453,16 @@ export class Window_Event extends Window_Base {
   }
 
   tokenize(text) {
-      // Split by HTML tags
-      const parts = text.split(/(<[^>]+>)/g);
+      // Split by HTML tags and keep only benign inline tags; escape everything else
+      const parts = String(text ?? '').split(/(<[^>]+>)/g);
       return parts.map(p => {
           if (!p) return null;
-          return {
-              isTag: p.startsWith('<') && p.endsWith('>'),
-              text: p
-          };
+          if (p.startsWith('<') && p.endsWith('>')) {
+              const safeTag = sanitizeInlineTag(p);
+              if (safeTag) return { isTag: true, text: safeTag };
+              return { isTag: false, text: p };
+          }
+          return { isTag: false, text: p };
       }).filter(p => p !== null && p.text !== '');
   }
 
@@ -427,7 +472,9 @@ export class Window_Event extends Window_Base {
       this._isTyping = false;
 
       if (this._targetContainer) {
-           this._targetContainer.innerHTML = this._fullText;
+           this._targetContainer.innerHTML = this.tokenize(this._fullText)
+               .map(t => t.isTag ? t.text : escapeHtml(t.text))
+               .join('');
 
            // Re-add cursor
            const cursor = document.createElement('span');

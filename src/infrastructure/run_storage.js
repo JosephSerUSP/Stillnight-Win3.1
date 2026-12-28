@@ -1,8 +1,17 @@
 const slot = 'stillnight_save_data';
 
 export const runStorage = {
-    read() { return localStorage.getItem(slot); },
-    write(text) { localStorage.setItem(slot, text); },
+    read() {
+        try {
+            return localStorage.getItem(slot);
+        } catch (error) {
+            console.error("Failed to read save slot:", error);
+            return null;
+        }
+    },
+    write(text) {
+        localStorage.setItem(slot, text);
+    },
 
     download(text) {
         const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
@@ -14,7 +23,7 @@ export const runStorage = {
             link.click();
         } finally {
             link.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 0);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
         }
     },
 
@@ -23,8 +32,19 @@ export const runStorage = {
         input.type = 'file';
         input.accept = '.json';
         return new Promise(resolve => {
-            input.onchange = () => resolve(input.files[0]);
-            input.oncancel = () => resolve(null);
+            let settled = false;
+            const finish = (file) => {
+                if (settled) return;
+                settled = true;
+                window.removeEventListener('focus', onFocus);
+                resolve(file);
+            };
+            const onFocus = () => {
+                setTimeout(() => finish(input.files?.[0] || null), 300);
+            };
+            input.onchange = () => finish(input.files?.[0] || null);
+            input.oncancel = () => finish(null);
+            window.addEventListener('focus', onFocus, { once: true });
             input.click();
         });
     }

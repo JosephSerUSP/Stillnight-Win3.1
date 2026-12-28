@@ -18,10 +18,12 @@ export const SettingsAdapter = {
         return settingsStore.get('windowAnimations');
     },
     get autoBattle() { return settingsStore.get('autoBattle'); },
+    get theme() { return settingsStore.get('theme') || 'original'; },
 
     setMasterVolume(val) { return settingsStore.set('masterVolume', val); },
     setSfxVolume(val) { return settingsStore.set('sfxVolume', val); },
     setMusicVolume(val) { return settingsStore.set('musicVolume', val); },
+    setTheme(val) { return settingsStore.set('theme', val); },
     setWindowAnimations(val) { return settingsStore.set('windowAnimations', !!val); },
 
     toggleAutoBattle() {

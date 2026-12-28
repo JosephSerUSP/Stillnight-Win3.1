@@ -18,7 +18,7 @@ class MapInputController {
         let dx = 0;
         let dy = 0;
 
-        switch (e.key) {
+        switch (e.key.length === 1 ? e.key.toLowerCase() : e.key) {
             case "ArrowUp":
             case "w":
                 dy = -1;

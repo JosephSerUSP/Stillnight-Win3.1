@@ -27,7 +27,7 @@ export class Window_StackNav extends Window_Base {
             type: 'panel',
             props: { className: 'location-art-container' },
             children: [
-                { type: 'image', props: { id: 'location-art', className: 'location-art-img', src: 'assets/locationArt/default.png' } }
+                { type: 'image', props: { id: embedded ? 'location-art' : undefined, className: 'location-art-img', src: 'assets/locationArt/DungeonFloors1.png' } }
             ]
         });
 
@@ -108,7 +108,7 @@ export class Window_StackNav extends Window_Base {
 
         this.cardIndexLabelEl = root.querySelector("#card-index-label");
         this.cardDepthLabelEl = root.querySelector("#card-depth-label");
-        this.locationArtEl = root.querySelector("#location-art");
+        this.locationArtEl = root.querySelector(".location-art-img");
         this.cardListEl = root.querySelector("#card-list");
         this.mapTitleEl = root.querySelector("#map-title");
         this.mapModeEl = root.querySelector("#map-mode");
@@ -122,7 +122,7 @@ export class Window_StackNav extends Window_Base {
             if (floor.image) {
                  this.locationArtEl.src = `assets/locationArt/${floor.image}`;
             } else {
-                 this.locationArtEl.src = `assets/locationArt/default.png`;
+                 this.locationArtEl.src = `assets/locationArt/DungeonFloors1.png`;
             }
         }
     }
@@ -295,11 +295,13 @@ export class Window_PartyPanel extends Window_Base {
     }
 
     animateGauge(element, startHp, endHp, maxHp, duration) {
+        if (!maxHp || maxHp <= 0) return;
         const startTime = performance.now();
         const startWidth = (startHp / maxHp) * 100;
         const endWidth = (endHp / maxHp) * 100;
 
         const frame = (currentTime) => {
+          if (!element.isConnected) return;
           const elapsedTime = currentTime - startTime;
           const progress = Math.min(elapsedTime / duration, 1);
           const currentWidth = startWidth + (endWidth - startWidth) * progress;
@@ -458,6 +460,7 @@ export class Window_Desktop extends Window_Base {
 
     buildMenuBar(parent) {
         const bar = UI.build(parent, { type: 'panel', props: { className: 'menu-bar' } });
+        bar.setAttribute('role', 'menubar');
         const menus = [
             {
                 id: 'game',
@@ -511,20 +514,62 @@ export class Window_Desktop extends Window_Base {
 
         this.menuGroups = [];
 
-        menus.forEach(menu => {
+        menus.forEach((menu, groupIdx) => {
             const group = UI.build(bar, { type: 'panel', props: { className: 'menu-group', dataset: { menu: menu.id } } });
             const toggle = UI.build(group, { type: 'button', props: { className: 'menu-toggle', label: menu.label } });
+            toggle.setAttribute('aria-haspopup', 'true');
+            toggle.setAttribute('aria-expanded', 'false');
             const dropdown = UI.build(group, { type: 'panel', props: { className: 'menu-dropdown' } });
+            dropdown.setAttribute('role', 'menu');
 
+            const itemEls = [];
             menu.items.forEach(item => {
                 const itemEl = UI.build(dropdown, { type: 'button', props: { id: item.id, className: 'menu-item', label: item.label, testId: item.testId } });
+                itemEl.setAttribute('role', 'menuitem');
                 itemEl.addEventListener('click', () => this.closeMenus());
                 this.menuEntries[item.id] = itemEl;
+                itemEls.push(itemEl);
             });
 
             toggle.addEventListener('click', (e) => {
                 e.stopPropagation();
                 this.toggleMenu(group);
+            });
+
+            group.addEventListener('keydown', (e) => {
+                const isOpen = group.classList.contains('open');
+                if (e.key === 'Escape' && isOpen) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    this.closeMenus();
+                    toggle.focus();
+                } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                    const delta = e.key === 'ArrowRight' ? 1 : -1;
+                    const nextIdx = (groupIdx + delta + this.menuGroups.length) % this.menuGroups.length;
+                    const nextGroup = this.menuGroups[nextIdx];
+                    const nextToggle = nextGroup?.querySelector('.menu-toggle');
+                    if (nextToggle) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (isOpen) this.toggleMenu(nextGroup);
+                        nextToggle.focus();
+                    }
+                } else if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (!isOpen) {
+                        this.toggleMenu(group);
+                        itemEls[0]?.focus();
+                    } else {
+                        const curr = itemEls.indexOf(document.activeElement);
+                        itemEls[(curr + 1) % itemEls.length]?.focus();
+                    }
+                } else if (e.key === 'ArrowUp' && isOpen) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const curr = itemEls.indexOf(document.activeElement);
+                    itemEls[(curr - 1 + itemEls.length) % itemEls.length]?.focus();
+                }
             });
 
             group.addEventListener('mouseleave', () => this.closeMenus());
@@ -546,12 +591,18 @@ export class Window_Desktop extends Window_Base {
         this.closeMenus();
         if (!isOpen) {
             group.classList.add('open');
+            const toggle = group.querySelector('.menu-toggle');
+            if (toggle) toggle.setAttribute('aria-expanded', 'true');
         }
     }
 
     closeMenus() {
         if (!this.menuGroups) return;
-        this.menuGroups.forEach(g => g.classList.remove('open'));
+        this.menuGroups.forEach(g => {
+            g.classList.remove('open');
+            const toggle = g.querySelector('.menu-toggle');
+            if (toggle) toggle.setAttribute('aria-expanded', 'false');
+        });
     }
 
     get menuNewGame() { return this.menuEntries?.['menu-item-new-game']; }

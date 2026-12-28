@@ -74,7 +74,7 @@ export class HUDManager {
         this.optionsWindow = new Window_Options();
         this.windowLayer.addChild(this.optionsWindow);
 
-        this.audioWindow = new Window_Options("Audio Settings");
+        this.audioWindow = new Window_Options("Audio Settings", "audio-settings-window");
         this.windowLayer.addChild(this.audioWindow);
 
         this.audioPlayerWindow = new Window_AudioPlayer();
@@ -110,7 +110,6 @@ export class HUDManager {
         this.audioPlayerWindow.onUserClose = () => close(this.audioPlayerWindow);
         this.infoWindow.onUserClose = () => close(this.infoWindow);
         this.helpWindow.onUserClose = () => close(this.helpWindow);
-        this.infoWindow.onUserClose = () => close(this.infoWindow);
         this.questWindow.onUserClose = () => close(this.questWindow);
         this.questLogWindow.onUserClose = () => close(this.questLogWindow);
         this.epilogueWindow.onUserClose = () => close(this.epilogueWindow);

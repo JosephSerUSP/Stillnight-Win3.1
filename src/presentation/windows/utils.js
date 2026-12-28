@@ -1,4 +1,4 @@
-import { elementToIconId } from "../../core/utils.js";
+import { elementToIconId, sanitizeAssetKey } from "../../core/utils.js";
 import { Component_Icon, Component_ElementIcon, Component_Gauge, Component_InteractiveLabel } from "./components.js";
 
 /**
@@ -286,14 +286,16 @@ export function createCommanderSlot(summonerView, options = {}) {
     slot.style.gap = "6px";
 
     if (options.onClick) {
+        const source = summonerView && summonerView.source ? summonerView.source : summonerView;
         slot.style.cursor = "pointer";
-        slot.addEventListener("click", (e) => options.onClick(e));
+        slot.addEventListener("click", (e) => options.onClick(source, 'summoner', e));
     }
 
     // Portrait (Left)
     const portrait = document.createElement("div");
     portrait.className = "party-slot-portrait";
-    portrait.style.backgroundImage = `url('assets/portraits/${summonerView.spriteKey || "egg"}.png')`;
+    const commanderKey = sanitizeAssetKey(summonerView.spriteKey) || "egg";
+    portrait.style.backgroundImage = `url('assets/portraits/${commanderKey}.png')`;
     portrait.style.width = "48px";
     portrait.style.height = "48px";
     portrait.style.flexShrink = "0";
@@ -481,7 +483,8 @@ export function createPartySlot(battlerView, index, options = {}) {
 
     const portrait = document.createElement("div");
     portrait.className = "party-slot-portrait";
-    portrait.style.backgroundImage = `url('assets/portraits/${battlerView.spriteKey || "pixie"}.png')`;
+    const partyKey = sanitizeAssetKey(battlerView.spriteKey) || "pixie";
+    portrait.style.backgroundImage = `url('assets/portraits/${partyKey}.png')`;
     portrait.style.width = "48px";
     portrait.style.height = "48px";
     portrait.style.flexShrink = "0";
@@ -550,7 +553,8 @@ export function createReserveSlot(battlerView, index, options = {}) {
     // Portrait
     const portrait = document.createElement("div");
     portrait.className = "party-slot-portrait";
-    portrait.style.backgroundImage = `url('assets/portraits/${battlerView.spriteKey || "pixie"}.png')`;
+    const reserveKey = sanitizeAssetKey(battlerView.spriteKey) || "pixie";
+    portrait.style.backgroundImage = `url('assets/portraits/${reserveKey}.png')`;
     portrait.style.width = "48px";
     portrait.style.height = "48px";
     portrait.style.flexShrink = "0";
@@ -596,13 +600,18 @@ export function createReserveSlot(battlerView, index, options = {}) {
  */
 export function setPortrait(element, spriteKey, emotion = 'neutral') {
     if (!element) return;
+    const safeKey = sanitizeAssetKey(spriteKey);
+    if (!safeKey) {
+        element.style.backgroundImage = '';
+        return;
+    }
 
     // Reset background
-    element.style.backgroundImage = `url('assets/portraits/${spriteKey}.png')`;
+    element.style.backgroundImage = `url('assets/portraits/${safeKey}.png')`;
     element.style.backgroundRepeat = 'no-repeat';
 
     // Determine type based on key convention
-    const isNPC = spriteKey.startsWith('NPC_');
+    const isNPC = safeKey.startsWith('NPC_');
 
     if (isNPC) {
         // NPC Sheet: 5 Columns (640x192), each 128x192.

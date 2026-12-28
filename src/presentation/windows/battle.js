@@ -14,8 +14,9 @@ export class Window_Battle extends Window_Base {
     // Increased size to 600x480 to fit the summoner and new layout
     super('center', 'center', 600, 480, { title: "Battle – Stillnight" });
 
-    // Store for context lookups
+    // Store for context lookups and presentation-only visibility (never mutate domain battlers)
     this.screenData = null;
+    this._hiddenBattlers = new WeakSet();
 
     // 1. Content: Terminal with Viewport and Log
     const contentStructure = {
@@ -178,7 +179,7 @@ export class Window_Battle extends Window_Base {
     const { enemies, party, summoner } = screenData;
 
     const render = (b, idx, type) => {
-        if (!b) return;
+        if (!b || (b.source && this._hiddenBattlers.has(b.source))) return;
 
         const isEnemy = type === 'enemy';
         const isSummoner = type === 'summoner';
@@ -362,10 +363,14 @@ export class Window_Battle extends Window_Base {
           }
       }
 
+      if (!targetEl) {
+          resolve();
+          return;
+      }
+
       const animator = () => {
         if (frame >= maxFrames) {
-          battler.name = originalName;
-          if (targetEl) targetEl.textContent = originalName;
+          targetEl.textContent = originalName;
           resolve();
           return;
         }
@@ -380,11 +385,7 @@ export class Window_Battle extends Window_Base {
           }
         }
 
-        if (targetEl) {
-            targetEl.textContent = newName;
-        } else {
-            battler.name = newName;
-        }
+        targetEl.textContent = newName;
 
         frame++;
         setTimeout(animator, interval);
@@ -433,7 +434,8 @@ export class Window_Battle extends Window_Base {
                    if (battlerElement) {
                        this.animateBattler(target, 'flash');
                        await delay(200);
-                       target.hidden = true;
+                       this._hiddenBattlers.add(target);
+                       battlerElement.style.visibility = 'hidden';
                    }
                    resolve();
                };
@@ -453,9 +455,11 @@ export class Window_Battle extends Window_Base {
                let animationContainer = targetEl;
                let contentLen = originalText.length;
 
-               if (preserveBrackets && originalText.startsWith("[") && originalText.endsWith("]")) {
-                   contentLen = originalText.length - 2;
-                   const innerContent = originalText.substring(1, originalText.length - 1);
+               if (preserveBrackets && originalText.startsWith("[") && originalText.includes("]")) {
+                   const closeIdx = originalText.indexOf("]");
+                   const innerContent = originalText.substring(1, closeIdx);
+                   const suffix = originalText.substring(closeIdx);
+                   contentLen = innerContent.length;
 
                    const measureSpan = document.createElement("span");
                    measureSpan.style.visibility = "hidden";
@@ -476,7 +480,7 @@ export class Window_Battle extends Window_Base {
                    animationContainer.style.verticalAlign = "bottom";
                    animationContainer.style.textAlign = "center";
                    targetEl.appendChild(animationContainer);
-                   targetEl.appendChild(document.createTextNode("]"));
+                   targetEl.appendChild(document.createTextNode(suffix));
                }
 
                let startTime = Date.now();

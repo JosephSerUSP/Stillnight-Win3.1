@@ -34,6 +34,7 @@ export class MidiParser {
     let value = 0;
     let byte;
     do {
+      if (this.pos >= this.data.length) return value;
       byte = this.readInt8();
       value = (value << 7) | (byte & 0x7f);
     } while (byte & 0x80);
@@ -43,10 +44,14 @@ export class MidiParser {
   parse() {
     this.pos = 0;
     if (this.readString(4) !== "MThd") throw new Error("Invalid MIDI header");
-    this.readInt32(); // headerLen
+    const headerLen = this.readInt32();
     this.readInt16(); // format
     const nTracks = this.readInt16();
-    const division = this.readInt16();
+    const rawDivision = this.readInt16();
+    // Skip any extra header bytes beyond the standard 6 bytes
+    if (headerLen > 6) this.pos += headerLen - 6;
+    // Handle zero or SMPTE negative division safely
+    const division = (rawDivision > 0 && !(rawDivision & 0x8000)) ? rawDivision : 480;
 
     const tracks = [];
     let tracksFound = 0;
@@ -198,37 +203,41 @@ export class MidiPlayer {
     this.schedule();
   }
 
+  _stopAllNotes() {
+    this.activeOscillators.forEach(entry => {
+      try {
+        entry.osc.stop();
+      } catch (_e) { /* ignore */ }
+      try {
+        entry.osc.disconnect?.();
+        entry.gain.disconnect?.();
+      } catch (_e) { /* ignore */ }
+    });
+    this.activeOscillators = [];
+  }
+
   stop() {
     this.isPlaying = false;
     this.pausedTime = 0;
     clearTimeout(this.schedulerTimer);
-    this.activeOscillators.forEach(osc => {
-      try {
-        osc.stop();
-        osc.disconnect();
-      } catch (_e) { /* ignore */ }
-    });
-    this.activeOscillators = [];
+    this._stopAllNotes();
   }
 
   pause() {
     if (!this.isPlaying) return;
     this.isPlaying = false;
     clearTimeout(this.schedulerTimer);
-    this.pausedTime = this.audioCtx.currentTime - this.startTime;
-    this.activeOscillators.forEach(osc => {
-      try {
-        osc.stop();
-        osc.disconnect();
-      } catch (_e) { /* ignore */ }
-    });
-    this.activeOscillators = [];
+    this.pausedTime = Math.max(0, this.audioCtx.currentTime - this.startTime);
+    this._stopAllNotes();
   }
 
   resume() {
     if (this.isPlaying) return;
     this.isPlaying = true;
     this.startTime = this.audioCtx.currentTime - this.pausedTime;
+    // Reposition eventIndex to the first event at or after pausedTime
+    this.eventIndex = this.events.findIndex(ev => ev.time >= this.pausedTime);
+    if (this.eventIndex === -1) this.eventIndex = this.events.length;
     this.schedule();
   }
 
@@ -246,22 +255,24 @@ export class MidiPlayer {
     ) {
       const event = this.events[this.eventIndex];
       const playTime = this.startTime + event.time;
-      if (playTime >= currentTime) {
-        if (event.type === "noteOn") this.playNote(event.note, event.velocity, playTime);
-        else if (event.type === "noteOff") this.stopNote(event.note, playTime);
+      if (event.type === "noteOff") {
+        // Always process overdue noteOff events so oscillators never get stuck buzzing
+        this.stopNote(event.note, event.channel, Math.max(currentTime, playTime));
+      } else if (playTime >= currentTime && event.type === "noteOn") {
+        this.playNote(event.note, event.velocity, event.channel, playTime);
       }
       this.eventIndex++;
     }
 
     if (this.eventIndex >= this.events.length) {
+      const duration = this.events.length ? this.events[this.events.length - 1].time : 0;
       if (this.loop) {
-        const duration = this.events[this.events.length - 1].time;
         const loopTime = this.startTime + duration + 1.0;
         if (currentTime >= loopTime) {
           this.startTime = currentTime;
           this.eventIndex = 0;
         }
-      } else {
+      } else if (currentTime >= this.startTime + duration) {
         this.stop();
         return;
       }
@@ -270,7 +281,7 @@ export class MidiPlayer {
     this.schedulerTimer = setTimeout(() => this.schedule(), this.lookahead * 1000);
   }
 
-  playNote(note, velocity, time) {
+  playNote(note, velocity, channel, time) {
     const osc = this.audioCtx.createOscillator();
     const gain = this.audioCtx.createGain();
     osc.type = "square";
@@ -279,21 +290,29 @@ export class MidiPlayer {
     gain.connect(this.gainNode);
     gain.gain.value = 0.5 * (velocity / 127);
     osc.start(time);
-    this.activeOscillators.push(osc);
-    osc._midiNote = note;
+    this.activeOscillators.push({ osc, gain, note, channel });
   }
 
-  stopNote(note, time) {
-    const index = this.activeOscillators.findIndex(osc => osc._midiNote === note);
+  stopNote(note, channel, time) {
+    const index = this.activeOscillators.findIndex(
+      entry => entry.note === note && entry.channel === channel
+    );
     if (index === -1) return;
 
-    const osc = this.activeOscillators[index];
-    osc.stop(time);
-    this.activeOscillators.splice(index, 1);
-    setTimeout(() => {
+    const { osc, gain } = this.activeOscillators.splice(index, 1)[0];
+    osc.onended = () => {
       try {
-        osc.disconnect();
+        osc.disconnect?.();
+        gain.disconnect?.();
       } catch (_e) { /* ignore */ }
-    }, (time - this.audioCtx.currentTime + 1) * 1000);
+    };
+    try {
+      osc.stop(time);
+    } catch (_e) {
+      try {
+        osc.disconnect?.();
+        gain.disconnect?.();
+      } catch (_e2) { /* ignore */ }
+    }
   }
 }

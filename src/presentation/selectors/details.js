@@ -1,5 +1,5 @@
 import { ProgressionSystem } from "../../engine/systems/progression.js";
-import { evaluateFormula } from "../../core/utils.js";
+import { evaluateFormula, escapeHtml } from "../../core/utils.js";
 
 export function selectBattlerDetails(battler, context, dataManager) {
     if (!battler) return null;
@@ -37,9 +37,9 @@ export function selectBattlerDetails(battler, context, dataManager) {
             }
         }
 
-        let tooltipText = skill.description;
+        let tooltipText = escapeHtml(skill.description || "");
         if (effectsText) {
-            tooltipText += `<br/><span style="color:#478174; font-size: 0.9em;">${effectsText}</span>`;
+            tooltipText += `<br/><span style="color:#478174; font-size: 0.9em;">${escapeHtml(effectsText)}</span>`;
         }
 
         return {

@@ -4,12 +4,51 @@ import { SettingsAdapter } from "./adapters/settings_adapter.js";
 import { SceneManager } from "./presentation/scene_manager.js";
 import { Scene_Boot } from "./presentation/scenes/scenes.js";
 import { WindowManager } from "./presentation/windows/index.js";
+import { ThemeManager } from "./presentation/managers/theme.js";
 import { exposeGlobals } from "./debug_tools.js";
 
 /**
  * Application composition root.
  * Infrastructure dependencies and persistence lifecycle are explicit here.
  */
+function wireTitleBarButtons(sceneManager) {
+  const frame = document.querySelector(".win-window");
+  const btnTheme = document.getElementById("btn-theme");
+  const btnMinimize = document.getElementById("btn-minimize");
+  const btnMaximize = document.getElementById("btn-maximize");
+  const btnClose = document.getElementById("btn-close");
+
+  btnTheme?.addEventListener("click", () => {
+    ThemeManager.cycleTheme();
+    AudioAdapter.play('UI_SELECT');
+  });
+
+  btnMinimize?.addEventListener("click", () => {
+    frame?.classList.remove("win-window--maximized");
+    frame?.classList.toggle("win-window--minimized");
+    AudioAdapter.play('UI_SELECT');
+  });
+
+  btnMaximize?.addEventListener("click", () => {
+    frame?.classList.remove("win-window--minimized");
+    frame?.classList.toggle("win-window--maximized");
+    AudioAdapter.play('UI_SELECT');
+  });
+
+  btnClose?.addEventListener("click", () => {
+    const current = sceneManager.currentScene();
+    if (current && typeof current.openInfo === 'function') {
+      current.openInfo("about");
+      AudioAdapter.play('UI_SELECT');
+    } else if (frame) {
+      frame.classList.remove("shake");
+      void frame.offsetWidth;
+      frame.classList.add("shake");
+      AudioAdapter.play('UI_ERROR');
+    }
+  });
+}
+
 async function main() {
   SettingsAdapter.load();
   AudioAdapter.configureSettings(SettingsAdapter);
@@ -18,6 +57,8 @@ async function main() {
   const sceneManager = new SceneManager(gameContainer);
   const contentLoader = new ContentLoader();
   const windowManager = new WindowManager();
+
+  wireTitleBarButtons(sceneManager);
 
   const initialScene = new Scene_Boot(contentLoader, sceneManager, windowManager);
   sceneManager.push(initialScene);

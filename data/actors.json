@@ -335,7 +335,7 @@
       "attack",
       "boneRush"
     ],
-    "flavor": "An animated statue, slow but incredibly durable.",
+    "flavor": "A relentless corpse-eater drawn to grave gold and stale marrow.",
     "expGrowth": 8,
     "gold": 40,
     "evolutions": [],
@@ -590,12 +590,7 @@
         "chance": 0.4
       }
     ],
-    "evolutions": [
-      {
-        "level": 8,
-        "evolvesTo": "lantern"
-      }
-    ],
+    "evolutions": [],
     "initialParty": false,
     "isRecruitable": true,
     "isEvolved": false
@@ -607,7 +602,7 @@
     "maxHp": 40,
     "role": "Assassin",
     "elements": [
-      "Shadow"
+      "Black"
     ],
     "skills": [
       "attack",
@@ -624,7 +619,7 @@
         "value": 0.1
       }
     ],
-    "spriteKey": "ShadowStalker",
+    "spriteKey": "demon",
     "gold": 14,
     "expGrowth": 10
   },

@@ -52,8 +52,8 @@ export class Window_Help extends Window_Base {
  * @class Window_Options
  */
 export class Window_Options extends Window_Base {
-  constructor(title = "Settings") {
-    super('center', 'center', 300, 400, { title: title, id: "options-window" });
+  constructor(title = "Settings", id = "options-window") {
+    super('center', 'center', 300, 400, { title: title, id });
 
     this.bodyEl = this.createPanel();
     this.bodyEl.style.flexGrow = "1";

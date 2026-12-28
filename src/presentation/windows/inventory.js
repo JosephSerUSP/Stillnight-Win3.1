@@ -107,6 +107,25 @@ export class Window_Inventory extends Window_Selectable {
     } else {
       this.emptyMsgEl.style.display = "none";
       this._data.forEach((itemView, idx) => {
+        const buttons = [
+            {
+                type: 'button',
+                props: {
+                    className: 'win-btn',
+                    label: this.currentTab === 'equipment' ? 'Equip' : 'Use'
+                }
+            }
+        ];
+        if (this.onDiscard) {
+            buttons.push({
+                type: 'button',
+                props: {
+                    className: 'win-btn',
+                    label: 'Discard'
+                }
+            });
+        }
+
         const rowStructure = {
             type: 'flex',
             props: {
@@ -126,24 +145,7 @@ export class Window_Inventory extends Window_Selectable {
                 {
                     type: 'flex', // Buttons
                     props: { gap: '4px' },
-                    children: [
-                        {
-                            type: 'button',
-                            props: {
-                                className: 'win-btn',
-                                label: this.currentTab === 'equipment' ? 'Equip' : 'Use',
-                                dataset: { action: this.currentTab === 'equipment' ? 'equip' : 'use' }
-                            }
-                        },
-                        {
-                            type: 'button',
-                            props: {
-                                className: 'win-btn',
-                                label: 'Discard',
-                                dataset: { action: 'discard' }
-                            }
-                        }
-                    ]
+                    children: buttons
                 }
             ]
         };
@@ -157,30 +159,24 @@ export class Window_Inventory extends Window_Selectable {
         label.style.display = 'inline-flex';
         labelWrapper.appendChild(label);
 
-        // Wire up buttons
-        const buttons = row.children[1];
-        const btnAction = buttons.children[0];
-        const btnDiscard = buttons.children[1];
+        // Wire up buttons without duplicate dataset.action dispatch
+        const btnGroup = row.children[1];
+        const btnAction = btnGroup.children[0];
+        const btnDiscard = btnGroup.children[1];
 
-        btnAction.onclick = () => {
+        btnAction.onclick = (e) => {
+            e.stopPropagation();
             const action = this.currentTab === 'equipment' ? 'equip' : 'use';
-            this.callHandler(action, idx);
+            this.callHandler(action, itemView.source || itemView);
         };
 
-        btnDiscard.onclick = () => {
-            this.callHandler('discard', idx);
-        };
+        if (btnDiscard) {
+            btnDiscard.onclick = (e) => {
+                e.stopPropagation();
+                this.callHandler('discard', itemView.source || itemView);
+            };
+        }
       });
     }
-  }
-
-  callHandler(action, index) {
-      const item = this._data[index];
-      if (!item) return;
-      const handler = this._handlers[action];
-      if (handler) {
-          // Pass source if available, otherwise item (view)
-          handler(item.source || item);
-      }
   }
 }

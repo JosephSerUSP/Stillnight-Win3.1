@@ -1,5 +1,6 @@
 import { Window_Selectable } from "./selectable.js";
 import { createInteractiveLabel } from "./utils.js";
+import { selectInventoryItem } from "../selectors/inventory.js";
 
 /**
  * @class Window_EquipItemSelect
@@ -19,7 +20,7 @@ export class Window_EquipItemSelect extends Window_Selectable {
     setup(items, currentItem, slotName, onSelect) {
         this.currentItem = currentItem;
         this.slotName = slotName;
-        this.setHandler('select', (item) => {
+        this.setHandler('equip', (item) => {
             if (onSelect) onSelect(item);
         });
         this.setData(items);
@@ -46,7 +47,7 @@ export class Window_EquipItemSelect extends Window_Selectable {
         unequipBtn.textContent = "Unequip";
         unequipBtn.onclick = (e) => {
              e.stopPropagation();
-             this.callHandler('select', null);
+             this.callHandler('equip', null);
         };
         unequipBtns.appendChild(unequipBtn);
         unequipRow.appendChild(unequipBtns);
@@ -72,30 +73,7 @@ export class Window_EquipItemSelect extends Window_Selectable {
                 row.style.backgroundColor = "var(--bezel-light)";
             }
 
-            let tooltipText = item.description;
-            let effectsText = "";
-            const effects = [];
-            if (item.effects) {
-                 item.effects.forEach(e => {
-                     const val = e.formula || e.value;
-                     if (e.type === 'hp') effects.push(`Restores ${val} HP`);
-                     if (e.type === 'maxHp') effects.push(`Max HP +${val}`);
-                     if (e.type === 'xp') effects.push(`Grants ${val} XP`);
-                 });
-            }
-            if (item.traits) {
-                 item.traits.forEach(t => {
-                     if (t.code === 'PARAM_PLUS') {
-                         if (t.dataId === 'atk') effects.push(`Damage +${t.value}`);
-                         if (t.dataId === 'maxHp') effects.push(`Max HP +${t.value}`);
-                     }
-                 });
-            }
-            if (item.damageBonus) effects.push(`Damage +${item.damageBonus}`);
-
-            if (effects.length > 0) effectsText = effects.join(", ");
-            if (effectsText) tooltipText += `<br/><span class="text-functional" style="font-size: 0.9em;">${effectsText}</span>`;
-
+            const { tooltip: tooltipText } = selectInventoryItem(item);
             const label = createInteractiveLabel(item, 'item', { tooltipText });
             label.style.flexGrow = "1";
             row.appendChild(label);
@@ -112,7 +90,7 @@ export class Window_EquipItemSelect extends Window_Selectable {
             const equipBtn = document.createElement("button");
             equipBtn.className = "win-btn";
             equipBtn.textContent = "Equip";
-            equipBtn.dataset.action = "select";
+            equipBtn.dataset.action = "equip";
 
             btns.appendChild(equipBtn);
             row.appendChild(btns);

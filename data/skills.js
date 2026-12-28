@@ -160,6 +160,18 @@ export const skills = {
         ]
     },
 
+    // Shadow Stalker
+    assassinate: {
+        id: 'assassinate',
+        name: 'Assassinate',
+        target: 'enemy-any',
+        element: 'Black',
+        description: "A lethal strike aimed at an unguarded vital point.",
+        effects: [
+            { type: 'hp_damage', formula: '10 + 1.6 * a.level' }
+        ]
+    },
+
     // Eternal Warden
     vesperClaw: {
         id: 'vesperClaw',

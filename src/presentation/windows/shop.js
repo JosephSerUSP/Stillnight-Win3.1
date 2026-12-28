@@ -109,9 +109,9 @@ export class Window_Shop extends Window_Selectable {
     }
 
     this._data.forEach((tpl, index) => {
-      let price = tpl.cost;
+      let price = tpl.cost || 0;
       if (this.mode === 'sell') {
-          price = Math.floor(tpl.cost / 2);
+          price = Math.floor((tpl.cost || 0) / 2);
       }
 
       const isBuyMode = this.mode === 'buy';

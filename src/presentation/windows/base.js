@@ -12,6 +12,15 @@ export class WindowAnimator {
         this.activeAnimations = new Map();
     }
 
+    cancel(element) {
+        if (!element) return;
+        if (this.activeAnimations.has(element)) {
+            cancelAnimationFrame(this.activeAnimations.get(element));
+            this.activeAnimations.delete(element);
+        }
+        element.style.overflow = "";
+    }
+
     /**
      * Shakes a window element.
      * @param {HTMLElement} element - The element to shake.
@@ -155,6 +164,8 @@ export class Window_Base {
         // Store target dimensions
         this.width = width;
         this.height = height;
+        this.centerX = x === 'center';
+        this.centerY = y === 'center';
 
         // --- Refactoring to use UI.build more extensively ---
 
@@ -171,13 +182,18 @@ export class Window_Base {
             if (height !== 'auto') elementProps.style.height = typeof height === 'number' ? `${height}px` : height;
         } else {
             elementProps.style.position = "absolute";
-            const finalX = x === 'center' ? (Graphics.width - width) / 2 : x;
-            const finalY = y === 'center' ? (Graphics.height - height) / 2 : y;
+            const finalX = x === 'center' ? Math.max(0, (Graphics.width - width) / 2) : x;
             elementProps.style.left = `${finalX}px`;
-            elementProps.style.top = `${finalY}px`;
+            if (typeof height === 'number') {
+                const finalY = y === 'center' ? Math.max(0, (Graphics.height - height) / 2) : y;
+                elementProps.style.top = `${finalY}px`;
+                elementProps.style.height = `${height}px`;
+            } else {
+                elementProps.style.top = y === 'center' ? '16px' : `${y}px`;
+                elementProps.style.height = 'auto';
+                elementProps.style.maxHeight = '90vh';
+            }
             elementProps.style.width = `${width}px`;
-            elementProps.style.height = height === 'auto' ? 'auto' : `${height}px`;
-            if (height === 'auto') elementProps.style.maxHeight = '90vh';
             elementProps.style.zIndex = "10";
             elementProps.style.display = "none";
         }
@@ -225,6 +241,15 @@ export class Window_Base {
         this.titleEl = this.header.querySelector("span");
 
         if (!this.embedded) {
+            this.element.setAttribute("role", "dialog");
+            this.element.setAttribute("aria-modal", "true");
+            if (this.titleEl) {
+                const titleId = options.id
+                    ? `${options.id}-title`
+                    : `win-title-${Math.random().toString(36).slice(2, 8)}`;
+                this.titleEl.id = titleId;
+                this.element.setAttribute("aria-labelledby", titleId);
+            }
             makeDraggable(this.element, this.header);
         }
 
@@ -243,9 +268,16 @@ export class Window_Base {
 
     open() {
         if (this.overlay) {
+            this.animator.cancel(this.element);
             this.overlay.classList.add("active");
             this.element.style.display = "";
             this.isFullyOpen = false;
+
+            if (this.centerY && this.height === 'auto') {
+                const measured = this.element.offsetHeight || this.element.scrollHeight || 0;
+                const finalY = Math.max(8, (Graphics.height - measured) / 2);
+                this.element.style.top = `${finalY}px`;
+            }
 
             if (SettingsAdapter.windowAnimations) {
                 let targetHeight;
@@ -275,6 +307,7 @@ export class Window_Base {
 
     close() {
         if (this.overlay) {
+            this.animator.cancel(this.element);
             this.isFullyOpen = false;
             if (SettingsAdapter.windowAnimations && this.overlay.classList.contains("active")) {
                 this.setChildrenVisibility('hidden');

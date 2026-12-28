@@ -12,54 +12,59 @@
  * @returns {Array} The path.
  */
 export function findPath(width, height, isWalkable, start, end) {
-  const queue = [start];
-  const cameFrom = {};
-  const key = (x, y) => `${x},${y}`;
+  const total = width * height;
+  const parent = new Int32Array(total).fill(-1);
+  const startIdx = start.y * width + start.x;
+  const endIdx = end.y * width + end.x;
 
-  cameFrom[key(start.x, start.y)] = null;
+  if (startIdx < 0 || startIdx >= total || endIdx < 0 || endIdx >= total) {
+    return [];
+  }
 
-  let current = null;
+  // O(1) head-pointer BFS queue
+  const queue = [startIdx];
+  let head = 0;
+  parent[startIdx] = startIdx;
 
-  while (queue.length > 0) {
-    current = queue.shift();
+  let found = false;
+  const dx = [1, -1, 0, 0];
+  const dy = [0, 0, 1, -1];
 
-    if (current.x === end.x && current.y === end.y) {
+  while (head < queue.length) {
+    const currIdx = queue[head++];
+    if (currIdx === endIdx) {
+      found = true;
       break;
     }
 
-    const neighbors = [
-        { x: current.x + 1, y: current.y },
-        { x: current.x - 1, y: current.y },
-        { x: current.x, y: current.y + 1 },
-        { x: current.x, y: current.y - 1 }
-    ];
+    const cx = currIdx % width;
+    const cy = (currIdx - cx) / width;
 
-    for (const next of neighbors) {
-      if (next.x >= 0 && next.x < width && next.y >= 0 && next.y < height) {
-         if (!Object.prototype.hasOwnProperty.call(cameFrom, key(next.x, next.y))) {
-             // For the end node, we don't check isWalkable (it might be the player/target)
-             // But usually we do. However, if the target is "blocked" (e.g. player stands there),
-             // and we want to path TO them, we must allow it.
-             const isTarget = next.x === end.x && next.y === end.y;
-             if (isTarget || isWalkable(next.x, next.y)) {
-                 queue.push(next);
-                 cameFrom[key(next.x, next.y)] = current;
-             }
-         }
+    for (let i = 0; i < 4; i++) {
+      const nx = cx + dx[i];
+      const ny = cy + dy[i];
+      if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
+
+      const nextIdx = ny * width + nx;
+      if (parent[nextIdx] !== -1) continue;
+
+      if (nextIdx === endIdx || isWalkable(nx, ny)) {
+        parent[nextIdx] = currIdx;
+        queue.push(nextIdx);
       }
     }
   }
 
-  // If we didn't reach the end
-  if (!current || (current.x !== end.x || current.y !== end.y)) {
-      return [];
-  }
+  if (!found) return [];
 
-  // Reconstruct path
   const path = [];
-  while (current) {
-      path.push(current);
-      current = cameFrom[key(current.x, current.y)];
+  let trace = endIdx;
+  while (true) {
+    const tx = trace % width;
+    const ty = (trace - tx) / width;
+    path.push({ x: tx, y: ty });
+    if (trace === startIdx) break;
+    trace = parent[trace];
   }
   return path.reverse();
 }

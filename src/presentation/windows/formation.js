@@ -48,10 +48,8 @@ export class Window_Formation extends Window_Base {
     this.btnCancel = this.addButton("Cancel", () => this.onUserClose());
 
     this.selectedSlotIndex = null;
-    this.party = null;
     this.onChange = null;
     this.onSwapAttempt = null;
-    this.context = null;
   }
 
   refresh(partyView, onChange, onSwapAttempt = null) {

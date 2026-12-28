@@ -104,10 +104,10 @@ export class DungeonGenerator {
         const eventData = { ...def, ...config };
 
         // Special handling for NPC dynamic data
-        // Check if npcData exists before accessing length
-        if (def.type === "npc" && npcData && npcData.length > 0 && !config.id.startsWith('npc_')) {
+        const npcList = Array.isArray(npcData) ? npcData : Object.values(npcData || {});
+        if (def.type === "npc" && npcList.length > 0 && !config.id.startsWith('npc_')) {
              // Only random NPCs if it's a generic 'npc' type, not specific 'npc_alicia'
-            const npcDef = npcData[randInt(0, npcData.length - 1)];
+            const npcDef = npcList[randInt(0, npcList.length - 1)];
             eventData.symbol = npcDef.char || "N";
             eventData.scripts = {
                 onInteract: [{ type: "NPC_DIALOGUE", id: npcDef.id }]
@@ -237,8 +237,10 @@ export class RandomWalkGenerator extends DungeonGenerator {
         if (floorCells.length < 10) {
             for (let iy = offsetY + 1; iy < offsetY + innerH - 1; iy++) {
                 for (let ix = offsetX + 1; ix < offsetX + innerW - 1; ix++) {
-                    tiles[iy][ix] = ".";
-                    floorCells.push([ix, iy]);
+                    if (tiles[iy][ix] === "#") {
+                        tiles[iy][ix] = ".";
+                        floorCells.push([ix, iy]);
+                    }
                 }
             }
         }

@@ -1,3 +1,5 @@
+import { escapeHtml } from "./utils.js";
+
 /**
  * @class Tooltip
  * @description Manages a global tooltip element used to display information on hover.
@@ -35,7 +37,7 @@ export class Tooltip {
 
     let html = "";
     if (title) {
-        html += `<div class="tooltip-title">${title}</div>`;
+        html += `<div class="tooltip-title">${escapeHtml(title)}</div>`;
     }
     html += `<div class="tooltip-text">${text}</div>`;
 

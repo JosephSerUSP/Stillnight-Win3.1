@@ -6,6 +6,18 @@
  */
 export function selectQuestLog(questLog, dataManager) {
     if (!questLog) return { active: [], completed: [] };
+    const allItems = Array.isArray(dataManager.items) ? dataManager.items : [];
+
+    const enrichRewards = (rewards = {}) => {
+        if (!Array.isArray(rewards.items)) return rewards;
+        return {
+            ...rewards,
+            items: rewards.items.map(r => {
+                const def = allItems.find(i => i.id === r.id);
+                return def ? { ...def, ...r } : r;
+            })
+        };
+    };
 
     const mapQuest = (entry, status) => {
         const def = (dataManager.quests || {})[entry.id];
@@ -14,9 +26,10 @@ export function selectQuestLog(questLog, dataManager) {
         return {
             id: entry.id,
             name: def.name,
+            portrait: def.portrait,
             description: def.description || def.summary,
             objectives: def.objectives || [],
-            rewards: def.rewards || {},
+            rewards: enrichRewards(def.rewards || {}),
             giver: def.giver,
             status: status,
             acceptedAt: entry.acceptedAt,

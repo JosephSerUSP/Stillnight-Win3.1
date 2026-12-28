@@ -10,8 +10,8 @@ import { AudioAdapter } from "../../adapters/audio_adapter.js";
 export class Scene_Shop extends Scene_Base {
     /**
      * Creates a new Scene_Shop.
-     * @param {import("../../managers/index.js").DataManager} dataManager - The data manager.
-     * @param {import("../../managers/index.js").SceneManager} sceneManager - The scene manager.
+     * @param {Object} dataManager - The content loader.
+     * @param {import("../scene_manager.js").SceneManager} sceneManager - The scene manager.
      * @param {import("../windows/index.js").WindowManager} windowManager - The window manager.
      * @param {import("../../objects/party.js").Game_Party} party - The player's party.
      * @param {import("../windows/index.js").WindowLayer} windowLayer - The window layer to attach the shop window to.
@@ -57,8 +57,8 @@ export class Scene_Shop extends Scene_Base {
                 .map(entry => this.dataManager.items.find(i => i.id === entry.id))
                 .filter(i => i); // Remove nulls if item ID not found
         } else {
-            // Fallback: all non-key items if no shopId (legacy behavior or failsafe)
-            items = this.dataManager.items.filter(i => i.type !== 'key');
+            // Fallback: all non-key/non-quest items if no shopId (legacy behavior or failsafe)
+            items = this.dataManager.items.filter(i => i.type !== 'key' && i.type !== 'quest');
         }
 
         this.shopWindow.setupBuy(
@@ -88,16 +88,22 @@ export class Scene_Shop extends Scene_Base {
              return this.party.gold >= parseInt(value, 10);
         }
 
-        // Future: Story flags
-        // if (type === 'storyFlags') return this.party.getFlag(value);
+        if (type === 'flag' || type === 'storyFlags') {
+            return !!this.party.storyFlags?.[value];
+        }
+
+        if (type === '!flag') {
+            return !this.party.storyFlags?.[value];
+        }
 
         return true;
     }
 
     startSell() {
+        const sellable = this.party.inventory.filter(i => i.type !== 'key' && i.type !== 'quest');
         this.shopWindow.setupSell(
             this.party.gold,
-            this.party.inventory,
+            sellable,
             (item) => this.sellItem(item)
         );
     }
@@ -106,7 +112,7 @@ export class Scene_Shop extends Scene_Base {
         const index = this.party.inventory.indexOf(item);
         if (index > -1) {
             this.party.inventory.splice(index, 1);
-            const price = Math.floor(item.cost / 2);
+            const price = Math.floor((item.cost || 0) / 2);
             this.party.gold += price;
 
             this.startSell();
@@ -123,6 +129,7 @@ export class Scene_Shop extends Scene_Base {
      */
     stop() {
         this.windowManager.close(this.shopWindow);
+        this.windowLayer.removeChild(this.shopWindow);
         if (this.sceneManager.previous() && this.sceneManager.previous().hud) {
             this.sceneManager.previous().hud.setMode("Exploration");
         }
@@ -155,7 +162,7 @@ export class Scene_Shop extends Scene_Base {
         }
 
         this.party.gold -= item.cost;
-        this.party.inventory.push(item);
+        this.party.inventory.push({ ...item });
 
         // Update window state to refresh button availability
         this.shopWindow.gold = this.party.gold;
