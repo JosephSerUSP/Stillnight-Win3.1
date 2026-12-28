@@ -381,3 +381,47 @@ test('keyboard navigation in Bestiary/Help and status-bar active quest counter w
     await page.locator('#event-window').getByRole('button', { name: 'Continue' }).click();
     await expect(page.locator('#status-quests')).toHaveText('0');
 });
+
+test('title-bar mute persists, status-bar links open dialogs, map tiles have tooltips, and Bestiary shows matchups/evolutions', async ({ page }) => {
+    await waitForMap(page);
+
+    // Title-bar mute toggle persists across reload
+    const muteBtn = page.locator('#btn-mute');
+    await expect(muteBtn).toHaveAttribute('aria-pressed', 'false');
+    await muteBtn.click();
+    await expect(muteBtn).toHaveAttribute('aria-pressed', 'true');
+    await page.reload();
+    await page.waitForFunction(() => window.dataManager?.maps && window.sceneManager?.currentScene()?.map?.floors?.length);
+    await page.evaluate(() => { window.ConfigManager.windowAnimations = false; });
+    await expect(page.locator('#btn-mute')).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('#btn-mute').click();
+    await expect(page.locator('#btn-mute')).toHaveAttribute('aria-pressed', 'false');
+
+    // Clickable status-bar links
+    await page.locator('#btn-status-quests').click();
+    await expect(page.locator('#quest-log-window')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.locator('#btn-status-items').click();
+    await expect(page.locator('#inventory-window')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // Revealed town tile tooltips
+    const playerTileTitle = await page.locator('.exploration-grid .tile-player').getAttribute('title');
+    expect(playerTileTitle).toContain('Your Party');
+
+    // Bestiary evolution lineage & elemental weaknesses
+    await page.evaluate(() => {
+        localStorage.setItem('stillnight_bestiary', JSON.stringify({
+            pixie: { seen: 1, defeated: 0, recruited: 1, firstSeenAt: Date.now() },
+            highPixie: { seen: 1, defeated: 0, recruited: 0, firstSeenAt: Date.now() }
+        }));
+        window.sceneManager.currentScene().openBestiary();
+    });
+    await expect(page.locator('#bestiary-window')).toBeVisible();
+    await page.locator('#bestiary-window .bestiary-row[data-actor-id="pixie"]').click();
+    await expect(page.locator('#bestiary-window .bestiary-detail')).toContainText('Weak to: Red');
+    await expect(page.locator('#bestiary-window .bestiary-detail')).toContainText('Into: High Pixie (Lv.6)');
+    await page.locator('#bestiary-window .bestiary-row[data-actor-id="highPixie"]').click();
+    await expect(page.locator('#bestiary-window .bestiary-detail')).toContainText('From: Pixie (Lv.6)');
+    await page.keyboard.press('Escape');
+});

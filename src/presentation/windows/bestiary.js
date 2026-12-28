@@ -113,9 +113,15 @@ export class Window_Bestiary extends Window_Base {
         meta.append(
             el('div', 'bestiary-detail-name', entry.name),
             el('div', 'bestiary-meta-line', `Role: ${entry.role} · Base HP: ${entry.maxHp}`),
-            el('div', 'bestiary-meta-line', `Elements: ${entry.elements.length ? entry.elements.join(', ') : 'None'}`),
-            el('div', 'bestiary-meta-line', `Seen: ${entry.seen} · Defeated: ${entry.defeated} · Recruited: ${entry.recruited}`)
+            el('div', 'bestiary-meta-line', `Elements: ${entry.elements.length ? entry.elements.join(', ') : 'None'}`)
         );
+        if (entry.weaknesses?.length) {
+            meta.appendChild(el('div', 'bestiary-meta-line', `Weak to: ${entry.weaknesses.join(', ')}`));
+        }
+        if (entry.strengths?.length) {
+            meta.appendChild(el('div', 'bestiary-meta-line', `Strong vs: ${entry.strengths.join(', ')}`));
+        }
+        meta.appendChild(el('div', 'bestiary-meta-line', `Seen: ${entry.seen} · Defeated: ${entry.defeated} · Recruited: ${entry.recruited}`));
         header.append(portrait, meta);
         this.detailEl.appendChild(header);
 
@@ -133,5 +139,15 @@ export class Window_Bestiary extends Window_Base {
         addSection('Skills', entry.skills || []);
         addSection('Passives', entry.passives || []);
         addSection('Known Drops', entry.drops || []);
+
+        if (entry.evolvesFrom?.length || entry.evolvesTo?.length) {
+            const evoParts = [];
+            if (entry.evolvesFrom?.length) evoParts.push(`From: ${entry.evolvesFrom.join(', ')}`);
+            if (entry.evolvesTo?.length) evoParts.push(`Into: ${entry.evolvesTo.join(', ')}`);
+            const sec = el('div', 'bestiary-section');
+            sec.appendChild(el('div', 'bestiary-section-title', 'Evolution'));
+            sec.appendChild(el('div', 'bestiary-section-body', evoParts.join(' · ')));
+            this.detailEl.appendChild(sec);
+        }
     }
 }

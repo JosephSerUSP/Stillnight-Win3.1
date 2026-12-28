@@ -158,6 +158,12 @@ Coverage: `tests/finale.node.js` and `tests/finale.spec.js`.
 - **Keyboard-First & Accessibility**: added `WindowManager.handleInput()` delegation to `topWindow.onKeyDown(e)`, ARIA listbox/list roles and `ArrowUp`/`ArrowDown`/`Home`/`End` navigation in `Window_Bestiary` and `Window_SaveSlots`, keyboard scrolling in `Window_Help`, and a live active-quest counter (`#status-quests`) in the desktop status bar.
 - **Large-Window Decomposition**: extracted `DesktopMenuBar` (`src/presentation/windows/menu_bar.js`) from `src/presentation/windows/desktop.js` and `TypewriterRenderer` / `tokenizeInlineHtml` (`src/presentation/windows/typewriter.js`) from `src/presentation/windows/event.js`, preserving all public APIs and ESLint boundaries.
 
+### Desktop QoL, Combat SFX & Bestiary Lineages (Roadmap 2–3–4, 2026-12)
+
+- **Interactive Desktop QoL & Mute**: added `describeTile()` hover tooltips in `src/presentation/selectors/exploration.js` (rendered onto tile `title` attributes in `Window_Exploration`), made `Floor`/`Items`/`Quests` status-bar counters clickable shortcuts (`#btn-status-floor`, `#btn-status-items`, `#btn-status-quests`), and added a persistent `#btn-mute` title-bar toggle backed by `settings.muted` and `SoundService._volume()`.
+- **Retro WebAudio SFX**: added `ORDER_WARD`, `ORDER_FOCUS`, `CRIT`, `WALL_HIT`, and `WALL_BREAK` synthesized cues to `data/sounds.json`, wired them into `BattleActionController`, `Scene_Battle`, and `InterpreterSystem`, and enforced core cue presence in `tests/content_integrity.node.js`.
+- **Bestiary Lineages & Matchups**: extended `selectBestiary()` and `Window_Bestiary` to display elemental `Weak to`/`Strong vs` matchups and spoiler-safe `Evolution` lineages (`From:` / `Into:`, masking undiscovered targets as `???`).
+
 ### 3-Track Ontological Refactor (2026-12)
 
 - **Track A — True Combat Ontology**: unified `data/elements.json` onto the 5-color pentagon (`Red`/`Green`/`Blue`/`White`/`Black`) with shared `calculateElementMultiplier` (`src/engine/rules/elements.js`); added `poison` to `data/states.js` with negative-`HRG` DoT; implemented `restriction >= 4` action skipping and `removeAtDamage` wake checks; implemented real `CRI`, `EVA`, `DEF`, and Front/Back (`1.15x`/`0.85x`) row modifiers in `BattleSystem`; emitted `hpBefore`/`hpAfter` deltas from `EffectSystem` for live HP gauge animations; moved battle-start passives, fleeing, victory rewards, and post-battle healing into `BattleSystem` / `BattleAdapter`.

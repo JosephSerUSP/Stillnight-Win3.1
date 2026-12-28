@@ -25,6 +25,8 @@ import { SettingsStore } from '../src/infrastructure/settings.js';
 import { SettingsAdapter } from '../src/adapters/settings_adapter.js';
 import { recordEncounter, recordDefeat, recordRecruit, summarizeBestiary } from '../src/engine/rules/bestiary.js';
 import { selectBestiary } from '../src/presentation/selectors/bestiary.js';
+import { selectMapGrid } from '../src/presentation/selectors/exploration.js';
+import { SoundService } from '../src/infrastructure/audio/sound_service.js';
 import { ProgressionSystem } from '../src/engine/systems/progression.js';
 import { EncounterRules } from '../src/engine/rules/encounter_rules.js';
 import { EffectSystem } from '../src/engine/rules/effects.js';
@@ -953,4 +955,83 @@ test('EncounterAdapter fallback excludes Boss, Summoner, and None (egg) roles', 
             assert.equal(e.role, 'Attacker');
         }
     }
+});
+
+test('Step 2: selectMapGrid assigns hover tooltips to revealed events and weak walls', () => {
+    const state = {
+        floorIndex: 0,
+        playerX: 1,
+        playerY: 1,
+        config: { MAX_W: 4, MAX_H: 4 },
+        floors: [{
+            tiles: [
+                ['#', '#', '#', '#'],
+                ['#', '.', '.', '#'],
+                ['#', '.', '.', '#'],
+                ['#', '#', '#', '#']
+            ],
+            visited: [
+                [false, true, true, true],
+                [true, true, true, true],
+                [true, true, true, true],
+                [true, true, true, true]
+            ],
+            events: [
+                { id: 'npc_yukio', type: 'npc', symbol: 'Y', x: 2, y: 1 },
+                { id: 'loc_temple', type: 'npc', symbol: 'T', x: 1, y: 2 },
+                { id: 'eternal_warden', type: 'boss', symbol: 'W', x: 2, y: 2 },
+                { id: 'breakable_wall', type: 'wall', symbol: ' ', x: 3, y: 1, scripts: { onInteract: [{ type: 'BREAKABLE_WALL', hp: 2 }] } }
+            ]
+        }]
+    };
+    const party = {
+        members: [{ getPassiveValue: (code) => code === 'SEE_WALLS' ? 1 : 0 }]
+    };
+    const grid = selectMapGrid(state, party);
+    const at = (x, y) => grid.find(c => c.x === x && c.y === y);
+    assert.equal(at(0, 0).tooltip, '');
+    assert.equal(at(1, 1).tooltip, 'Your Party');
+    assert.equal(at(2, 1).tooltip, 'Yukio');
+    assert.equal(at(1, 2).tooltip, 'Temple of Stillnight (Pray: HP & MP)');
+    assert.equal(at(2, 2).tooltip, 'The Eternal Warden');
+    assert.equal(at(3, 1).tooltip, 'Weak Wall (interact to break)');
+});
+
+test('Step 2: settingsStore muted zeroes SoundService._volume without altering masterVolume', () => {
+    const store = new SettingsStore({
+        load: () => ({ masterVolume: 0.8, musicVolume: 0.5, muted: true }),
+        save: () => {}
+    });
+    store.load();
+    assert.equal(store.get('muted'), true);
+    assert.equal(store.get('masterVolume'), 0.8);
+
+    SoundService.configureSettings(store);
+    assert.equal(SoundService._volume('musicVolume'), 0);
+    store.set('muted', false, { persist: false });
+    assert.equal(SoundService._volume('musicVolume'), 0.4);
+});
+
+test('Step 4: selectBestiary projects elemental matchups and spoiler-safe evolution chains', () => {
+    const actors = [
+        { id: 'pixie', name: 'Pixie', role: 'Healer', maxHp: 9, elements: ['Green'], skills: ['attack'], evolutions: [{ level: 6, evolvesTo: 'highPixie' }] },
+        { id: 'highPixie', name: 'High Pixie', role: 'Healer', maxHp: 15, elements: ['Green', 'White'], skills: ['attack'], evolutions: [] }
+    ];
+    const elements = {
+        Green: { strong: ['Blue'], weak: ['Red'] },
+        White: { strong: ['Black'], weak: ['Black'] }
+    };
+    const maskedView = selectBestiary({ pixie: { seen: 1, defeated: 0, recruited: 1 } }, { actors, elements, skills: { attack: { name: 'Attack' } }, passives: {}, items: [] });
+    const pixieMasked = maskedView.entries.find(e => e.id === 'pixie');
+    assert.deepEqual(pixieMasked.strengths, ['Blue']);
+    assert.deepEqual(pixieMasked.weaknesses, ['Red']);
+    assert.deepEqual(pixieMasked.evolvesTo, ['??? (Lv.6)']);
+
+    const fullView = selectBestiary(
+        { pixie: { seen: 1, defeated: 0, recruited: 1 }, highPixie: { seen: 1, defeated: 0, recruited: 0 } },
+        { actors, elements, skills: { attack: { name: 'Attack' } }, passives: {}, items: [] }
+    );
+    assert.deepEqual(fullView.entries.find(e => e.id === 'pixie').evolvesTo, ['High Pixie (Lv.6)']);
+    assert.deepEqual(fullView.entries.find(e => e.id === 'highPixie').evolvesFrom, ['Pixie (Lv.6)']);
+    assert.deepEqual(fullView.entries.find(e => e.id === 'highPixie').weaknesses, ['Black', 'Red']);
 });
