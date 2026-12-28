@@ -290,7 +290,7 @@
     "equipType": "Weapon",
     "cost": 1520,
     "icon": 73,
-    "description": "Leaf-shaped daggers that strike with the speed of wind.",
+    "description": "An enchanted blue scepter pulsing with tidal force.",
     "traits": [
       {
         "code": "PARAM_PLUS",
@@ -517,6 +517,48 @@
       {
         "type": "remove_status",
         "value": "weakened"
+      }
+    ]
+  },
+  {
+    "id": "guild_pass",
+    "name": "Guild Pass",
+    "type": "key",
+    "cost": 0,
+    "icon": 218,
+    "description": "Official guild seal authorizing descent into the Stillnight depths."
+  },
+  {
+    "id": "obsidian_shard",
+    "name": "Obsidian Shard",
+    "type": "equipment",
+    "equipType": "Accessory",
+    "cost": 65,
+    "icon": 174,
+    "description": "A jagged sliver of volcanic glass warm with brimstone.",
+    "traits": [
+      {
+        "code": "PARAM_PLUS",
+        "dataId": "atk",
+        "value": 1
+      },
+      {
+        "code": "CRI",
+        "value": 0.1
+      }
+    ]
+  },
+  {
+    "id": "melted_wax",
+    "name": "Melted Wax",
+    "type": "consumable",
+    "cost": 8,
+    "icon": 52,
+    "description": "Soft, fragrant tallow. Mends minor wounds.",
+    "effects": [
+      {
+        "type": "hp_heal",
+        "value": 6
       }
     ]
   }

@@ -121,7 +121,10 @@ export const skills = {
         target: 'self',
         element: 'Red',
         description: "Rise from the ashes.",
-        effects: []
+        effects: [
+            { type: 'hp_heal', formula: '8 + 1.5 * a.level' },
+            { type: 'add_status', status: 'regen', chance: 1.0, duration: 3 }
+        ]
     },
 
     // Nurse

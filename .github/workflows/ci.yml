@@ -43,6 +43,9 @@ jobs:
       - name: Verify engine, security, and continuation regressions
         run: node --test tests/improvements.node.js
 
+      - name: Verify authored content integrity
+        run: node --test tests/content_integrity.node.js
+
       - name: Verify battle selectors
         run: node tests/test_battle_selector.js
 

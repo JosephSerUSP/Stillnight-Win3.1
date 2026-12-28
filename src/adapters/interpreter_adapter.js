@@ -153,6 +153,9 @@ export class InterpreterAdapter {
                 case 'QUEST_COMPLETE':
                     this._completeQuest(e.questId, e);
                     break;
+                case 'CLEAR_EVENT':
+                    this.clearEventTile();
+                    break;
                 default:
                     console.warn(`InterpreterAdapter: Unhandled event type '${e.type}'`);
             }
@@ -215,6 +218,10 @@ export class InterpreterAdapter {
     }
 
     _descendStairs() {
+        const leaving = this.map.floors[this.map.floorIndex];
+        if (leaving?.depth === 3 && this.party?.storyFlags) {
+            this.party.storyFlags.boss_killed_floor_3 = true;
+        }
         if (this.map.floorIndex + 1 >= this.map.floors.length) {
             this.scene.logMessage("[Floor] You find no further descent. The run ends here.");
             this.scene.finishRun('victory');

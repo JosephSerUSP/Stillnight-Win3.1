@@ -480,7 +480,10 @@ export class Scene_Battle extends Scene_Base {
           this.sceneManager.currentScene().setStatus("Victory.");
           this.sceneManager.currentScene().resumeMusic();
       }
-      if (this.isBossBattle) this.sceneManager.currentScene().finishRun('victory');
+      if (this.isBossBattle) {
+          if (this.party?.storyFlags) this.party.storyFlags.boss_killed_floor_6 = true;
+          this.sceneManager.currentScene().finishRun('victory');
+      }
   }
 
   /**

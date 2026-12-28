@@ -117,6 +117,11 @@ Coverage: `tests/finale.node.js` and `tests/finale.spec.js`.
 - **Unified plain floor event records**: extracted `createEventRecord` (`src/engine/rules/exploration.js`). `DungeonGenerator` now emits plain JSON-serializable records matching checkpoint-restored floors field-for-field, and `Game_Event` is reduced to a `@deprecated` `?test=true` wrapper.
 - **Pre-commit fixes**: restored `GIVE_ITEM` `itemType: 'random'` treasure selection (excluding `key` and `quest` items) and excluded `quest` items from shop buy-fallback/sell lists.
 
+### Authored Progression & Content Integrity (Proposal 1, 2026-12)
+
+- **Closed broken progression loops**: added missing `guild_pass` (rewarded by `silent_shipment`), `obsidian_shard`, and `melted_wax` items; corrected `water_scepter`'s description; added the missing `npc_dungeon_merchant` event definition; fixed Floor 1/2/6 `treasures` arrays and added `treasure` chests to Floors 4 (`shattered_blade`) and 5 (`untarnished_signet`); added `CLEAR_EVENT` to chests/shrines; replaced `shrine_idol`'s simulated log with `MODIFY_PARTY_MAX_HP`; wired `flameRebirth` (heal + `regen`) and `etherealBody` (`EVA: 0.15`); and set `boss_killed_floor_3` / `boss_killed_floor_6` flags.
+- **Automated CI content gate**: added `tests/content_integrity.node.js` and wired it into `.github/workflows/ci.yml` to enforce referential integrity across actors, maps, events, shops, quests, graphs, flags, skills, passives, states, and elements.
+
 ### 3-Track Ontological Refactor (2026-12)
 
 - **Track A — True Combat Ontology**: unified `data/elements.json` onto the 5-color pentagon (`Red`/`Green`/`Blue`/`White`/`Black`) with shared `calculateElementMultiplier` (`src/engine/rules/elements.js`); added `poison` to `data/states.js` with negative-`HRG` DoT; implemented `restriction >= 4` action skipping and `removeAtDamage` wake checks; implemented real `CRI`, `EVA`, `DEF`, and Front/Back (`1.15x`/`0.85x`) row modifiers in `BattleSystem`; emitted `hpBefore`/`hpAfter` deltas from `EffectSystem` for live HP gauge animations; moved battle-start passives, fleeing, victory rewards, and post-battle healing into `BattleSystem` / `BattleAdapter`.

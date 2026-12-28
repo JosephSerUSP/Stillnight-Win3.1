@@ -16,6 +16,8 @@ import { TransitionLogic } from '../src/engine/graph/transition.js';
 import { DirectorSystem } from '../src/engine/systems/director.js';
 import { InterpreterSystem } from '../src/engine/systems/interpreter.js';
 import { BattleSystem } from '../src/engine/systems/battle.js';
+import { skills as authoredSkills } from '../data/skills.js';
+import { passives as authoredPassives } from '../data/passives.js';
 import { ProgressionSystem } from '../src/engine/systems/progression.js';
 import { EncounterRules } from '../src/engine/rules/encounter_rules.js';
 import { EffectSystem } from '../src/engine/rules/effects.js';
@@ -569,4 +571,42 @@ test('Proposal 3C: RandomWalkGenerator emits plain event records matching deseri
     const expected = createEventRecord(generated.x, generated.y, generated);
     const roundTripped = JSON.parse(JSON.stringify(generated));
     assert.deepEqual(roundTripped, expected);
+});
+
+test('Proposal 1: floor treasures, CLEAR_EVENT, MODIFY_PARTY_MAX_HP, flameRebirth, and etherealBody', () => {
+    const items = [
+        { id: 'hp_tonic', name: 'HP Tonic', type: 'consumable' },
+        { id: 'shattered_blade', name: 'Shattered Blade', type: 'quest' }
+    ];
+    const party = new Game_Party();
+    const hero = new Game_Battler(testActors[1]);
+    party.slots[0] = hero;
+    party.slots[4] = new Game_Battler(testActors[0]);
+    const hpBefore = hero.maxHp;
+
+    const sys = new InterpreterSystem({ rng: new RNG(9) });
+    const floorMap = { floorIndex: 0, floors: [{ treasures: ['shattered_blade'] }] };
+    const state = new InterpreterState();
+    state.start([
+        { type: 'GIVE_ITEM', itemType: 'random' },
+        { type: 'MODIFY_PARTY_MAX_HP', amount: 2 },
+        { type: 'CLEAR_EVENT' }
+    ]);
+    const events = sys.runUntilPause(state, { party, map: floorMap, dataManager: { items } });
+
+    assert.equal(party.inventory.some(i => i.id === 'shattered_blade'), true);
+    assert.equal(hero.maxHp, hpBefore + 2);
+    assert.equal(events.some(e => e.type === 'CLEAR_EVENT'), true);
+
+    // Fallback when floor has no treasures
+    const emptyParty = new Game_Party();
+    const fallbackState = new InterpreterState();
+    fallbackState.start([{ type: 'GIVE_ITEM', itemType: 'random' }]);
+    sys.runUntilPause(fallbackState, { party: emptyParty, map: { floorIndex: 0, floors: [{}] }, dataManager: { items } });
+    assert.equal(emptyParty.inventory[0]?.id, 'hp_tonic');
+
+    // flameRebirth and etherealBody
+    assert.equal(authoredSkills.flameRebirth.effects.some(e => e.type === 'hp_heal'), true);
+    assert.equal(authoredSkills.flameRebirth.effects.some(e => e.type === 'add_status' && e.status === 'regen'), true);
+    assert.equal(authoredPassives.etherealBody.traits.some(t => t.code === 'EVA' && t.value === 0.15), true);
 });

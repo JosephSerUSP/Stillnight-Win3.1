@@ -57,7 +57,10 @@
     ],
     "rewards": {
       "gold": 50,
-      "xp": 100
+      "xp": 100,
+      "items": [
+        { "id": "guild_pass", "qty": 1 }
+      ]
     }
   },
   "shattered_blade_recovery": {

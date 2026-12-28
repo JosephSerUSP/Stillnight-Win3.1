@@ -134,9 +134,12 @@ export const passives = {
         id: 'etherealBody',
         name: 'Ethereal',
         description: 'Hard to touch.',
-        effect: 'Chance to avoid physical damage (Not Implemented Yet, using HP buff).',
+        effect: '15% chance to evade attacks; Max HP +10%.',
         icon: 1,
-        traits: [{ code: 'PARAM_RATE', dataId: 'maxHp', value: 1.1 }]
+        traits: [
+            { code: 'EVA', value: 0.15 },
+            { code: 'PARAM_RATE', dataId: 'maxHp', value: 1.1 }
+        ]
     },
     chaosPact: {
         id: 'chaosPact',

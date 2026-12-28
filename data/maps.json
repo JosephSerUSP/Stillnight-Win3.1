@@ -66,7 +66,7 @@
           ]
       }
     ],
-    "treasures": ["potion", "antidote"],
+    "treasures": ["hp_tonic", "ale_mug", "silver_blade"],
     "encounters": [
       { "id": "pixie", "weight": 5 },
       { "id": "skeleton", "weight": 5 },
@@ -91,7 +91,7 @@
       { "id": "trap", "min": 1, "max": 2 },
       { "id": "treasure", "chance": 0.5 }
     ],
-    "treasures": ["hi_potion", "iron_sword", "glittering_teardrop"],
+    "treasures": ["hp_tonic", "sigil_ink", "glittering_teardrop"],
     "encounters": [
       { "id": "skeleton", "weight": 8 },
       { "id": "imp", "weight": 5 },
@@ -133,6 +133,7 @@
       { "id": "shrine", "chance": 0.5 },
       { "id": "npc_dungeon_merchant", "chance": 0.5 },
       { "id": "recruit", "chance": 0.5 },
+      { "id": "treasure", "count": 1 },
       { "id": "npc_daphne", "count": 1 }
     ],
     "treasures": ["shattered_blade"],
@@ -154,7 +155,8 @@
       { "id": "recovery", "chance": 0.2 },
       { "id": "enemy", "min": 5, "max": 8 },
       { "id": "shrine", "chance": 0.4 },
-      { "id": "recruit", "chance": 0.4 }
+      { "id": "recruit", "chance": 0.4 },
+      { "id": "treasure", "count": 1 }
     ],
     "treasures": ["untarnished_signet"],
     "encounters": [
@@ -197,6 +199,7 @@
       { "id": "treasure", "x": 15, "y": 8 },
       { "id": "enemy", "min": 1, "max": 2 }
     ],
+    "treasures": ["elixir_of_insight", "hp_tonic", "sigil_ink"],
     "encounters": [
       { "id": "demon", "weight": 6 },
       { "id": "ghoul", "weight": 4 },

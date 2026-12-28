@@ -43,7 +43,9 @@ export class InterpreterSystem {
             'COMPLETE_QUEST': this._handleCompleteQuest,
             // Variable handlers
             'SET_VARIABLE': this._handleSetVariable,
-            'MODIFY_VARIABLE': this._handleModifyVariable
+            'MODIFY_VARIABLE': this._handleModifyVariable,
+            'CLEAR_EVENT': this._handleClearEvent,
+            'MODIFY_PARTY_MAX_HP': this._handleModifyPartyMaxHp
         };
     }
 
@@ -223,9 +225,24 @@ export class InterpreterSystem {
             if (command.itemId) {
                  item = items.find(i => i.id === command.itemId);
             } else if (command.itemType) {
-                 const candidates = (command.itemType === 'any' || command.itemType === 'random')
-                     ? items.filter(i => i.type !== 'key' && i.type !== 'quest')
-                     : items.filter(i => i.type === command.itemType);
+                 let candidates = [];
+                 if (command.itemType === 'random' || command.itemType === 'floor') {
+                     const floor = session.map?.floors?.[session.map.floorIndex];
+                     if (Array.isArray(floor?.treasures) && floor.treasures.length > 0) {
+                         const floorItems = floor.treasures
+                             .map(id => items.find(i => i.id === id))
+                             .filter(Boolean);
+                         const missingQuest = floorItems.filter(
+                             i => i.type === 'quest' && !session.party.inventory.some(inv => inv.id === i.id)
+                         );
+                         candidates = missingQuest.length > 0 ? missingQuest : floorItems;
+                     }
+                 }
+                 if (candidates.length === 0) {
+                     candidates = (command.itemType === 'any' || command.itemType === 'random' || command.itemType === 'floor')
+                         ? items.filter(i => i.type !== 'key' && i.type !== 'quest')
+                         : items.filter(i => i.type === command.itemType);
+                 }
                  if (candidates.length > 0) {
                      item = candidates[randInt(0, candidates.length - 1, r)];
                  }
@@ -241,6 +258,26 @@ export class InterpreterSystem {
             }
         }
         return null;
+    }
+
+    _handleClearEvent(_state, _command, _session) {
+        return [{ type: 'CLEAR_EVENT' }];
+    }
+
+    _handleModifyPartyMaxHp(_state, command, session) {
+        const amount = Number(command.amount ?? 2);
+        if (!session.party || !Number.isFinite(amount) || amount === 0) return null;
+        session.party.members.forEach(m => {
+            if (m.hp > 0) {
+                m._baseMaxHp = Math.max(1, (m._baseMaxHp ?? m.maxHp) + amount);
+                m.hp = Math.min(m.maxHp, Math.max(1, m.hp + amount));
+            }
+        });
+        return [
+            { type: 'LOG', text: command.message || `Your party's Max HP changes by ${amount > 0 ? '+' : ''}${amount}.` },
+            { type: 'PLAY_SOUND', name: amount > 0 ? 'HEAL' : 'DAMAGE' },
+            { type: 'UPDATE_UI' }
+        ];
     }
 
     _handleTakeItem(_state, command, session) {

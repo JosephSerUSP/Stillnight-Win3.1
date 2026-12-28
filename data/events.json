@@ -63,7 +63,8 @@
     "trigger": "touch",
     "scripts": {
         "onEnter": [
-            { "type": "RANDOM_EVENT", "category": "shrine_scenario" }
+            { "type": "RANDOM_EVENT", "category": "shrine_scenario" },
+            { "type": "CLEAR_EVENT" }
         ]
     }
   },
@@ -158,6 +159,16 @@
     }
   },
   {
+    "id": "npc_dungeon_merchant",
+    "type": "npc",
+    "symbol": "M",
+    "cssClass": "tile-npc-merchant",
+    "trigger": "touch",
+    "scripts": {
+        "onEnter": [{ "type": "NPC_DIALOGUE", "id": "npc_dungeon_merchant" }]
+    }
+  },
+  {
     "id": "trap",
     "type": "trap",
     "symbol": "T",
@@ -180,7 +191,8 @@
     "trigger": "touch",
     "scripts": {
         "onEnter": [
-             { "type": "GIVE_ITEM", "itemType": "random" }
+             { "type": "GIVE_ITEM", "itemType": "random" },
+             { "type": "CLEAR_EVENT" }
         ]
     }
   },
@@ -226,7 +238,7 @@
                 "label": "Touch the idol",
                 "script": [
                      { "type": "WEIGHTED_BRANCH", "outcomes": [
-                         { "chance": 0.5, "script": [ { "type": "LOG", "text": "MaxHP +2 (Simulated)" } ] },
+                         { "chance": 0.5, "script": [ { "type": "MODIFY_PARTY_MAX_HP", "amount": 2, "message": "Warmth surges through your party! Max HP +2." } ] },
                          { "chance": 0.5, "script": [ { "type": "DAMAGE_PARTY", "amount": 2 } ] }
                      ]}
                 ]
