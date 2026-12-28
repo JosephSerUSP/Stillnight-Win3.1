@@ -1,7 +1,10 @@
 const STORAGE_KEY = "stillnight_config";
 
+const VALID_BATTLE_SPEEDS = ['normal', 'fast', 'instant'];
+
 const DEFAULTS = Object.freeze({
     autoBattle: false,
+    battleSpeed: 'normal',
     windowAnimations: true,
     masterVolume: 0.5,
     sfxVolume: 0.5,
@@ -26,6 +29,7 @@ function getDefaultStorage() {
 function normalize(raw = {}) {
     const settings = { ...DEFAULTS };
     settings.autoBattle = !!raw.autoBattle;
+    settings.battleSpeed = VALID_BATTLE_SPEEDS.includes(raw.battleSpeed) ? raw.battleSpeed : DEFAULTS.battleSpeed;
     settings.windowAnimations = raw.windowAnimations !== undefined ? !!raw.windowAnimations : DEFAULTS.windowAnimations;
     settings.theme = typeof raw.theme === 'string' && raw.theme ? raw.theme : DEFAULTS.theme;
 

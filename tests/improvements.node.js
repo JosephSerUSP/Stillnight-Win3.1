@@ -19,6 +19,8 @@ import { BattleSystem, COMMANDER_ORDERS } from '../src/engine/systems/battle.js'
 import { skills as authoredSkills } from '../data/skills.js';
 import { passives as authoredPassives } from '../data/passives.js';
 import { runStorage } from '../src/infrastructure/run_storage.js';
+import { SettingsStore } from '../src/infrastructure/settings.js';
+import { SettingsAdapter } from '../src/adapters/settings_adapter.js';
 import { ProgressionSystem } from '../src/engine/systems/progression.js';
 import { EncounterRules } from '../src/engine/rules/encounter_rules.js';
 import { EffectSystem } from '../src/engine/rules/effects.js';
@@ -780,4 +782,57 @@ test('BattleSystem.executeCommanderOrder handles mend, ward, focus, and insuffic
     assert.equal(denied.ok, false);
     assert.equal(denied.reason, 'insufficient_mp');
     assert.equal(summoner.mp, 5);
+});
+
+test('Step 1: battleSpeed normalizes invalid values and scales properly', () => {
+    const store = new SettingsStore({
+        load: () => ({ battleSpeed: 'warp' }),
+        save: () => {}
+    });
+    store.load();
+    assert.equal(store.get('battleSpeed'), 'normal');
+
+    const fastStore = new SettingsStore({
+        load: () => ({ battleSpeed: 'instant' }),
+        save: () => {}
+    });
+    fastStore.load();
+    assert.equal(fastStore.get('battleSpeed'), 'instant');
+
+    SettingsAdapter.setBattleSpeed('fast');
+    assert.equal(SettingsAdapter.battleSpeed, 'fast');
+    assert.equal(SettingsAdapter.battleSpeedScale, 0.4);
+    SettingsAdapter.setBattleSpeed('instant');
+    assert.equal(SettingsAdapter.battleSpeedScale, 0);
+    SettingsAdapter.setBattleSpeed('invalid');
+    assert.equal(SettingsAdapter.battleSpeed, 'normal');
+    assert.equal(SettingsAdapter.battleSpeedScale, 1);
+});
+
+test('Step 1: all-ally consumable applies XP to every living party member', () => {
+    const party = new Game_Party();
+    const a1 = new Game_Battler(testActors[1]);
+    const a2 = new Game_Battler(testActors[2]);
+    const fallen = new Game_Battler(testActors[3]);
+    fallen.hp = 0;
+    party.slots[0] = a1;
+    party.slots[1] = a2;
+    party.slots[2] = fallen;
+
+    const elixir = {
+        id: 'elixir_of_insight',
+        name: 'Elixir of Insight',
+        type: 'consumable',
+        scope: 'all-ally',
+        effects: [{ type: 'xp', value: 50 }]
+    };
+    party.inventory.push(elixir);
+    const events = useConsumableItem({ party, subject: party, item: elixir, target: a1, rng: new RNG(13) });
+
+    assert.equal(party.inventory.length, 0);
+    assert.ok(a1.level > 1 || a1.xp > 0);
+    assert.ok(a2.level > 1 || a2.xp > 0);
+    assert.equal(fallen.xp, 0);
+    assert.equal(events[0].msg.includes('on the party.'), true);
+    assert.equal(events.filter(e => e.type === 'xp').length, 2);
 });

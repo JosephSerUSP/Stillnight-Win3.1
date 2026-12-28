@@ -87,6 +87,20 @@ export class SettingsController {
                 }
             },
             {
+                label: "Battle Speed",
+                type: "select",
+                value: SettingsAdapter.battleSpeed,
+                options: [
+                    { label: "Normal", value: "normal" },
+                    { label: "Fast", value: "fast" },
+                    { label: "Instant", value: "instant" }
+                ],
+                onChange: (val) => {
+                    SettingsAdapter.setBattleSpeed(val);
+                    AudioAdapter.play('UI_SELECT');
+                }
+            },
+            {
                 label: "Window Animations",
                 type: "toggle",
                 value: SettingsAdapter.windowAnimations,

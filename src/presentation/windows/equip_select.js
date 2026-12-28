@@ -1,6 +1,26 @@
 import { Window_Selectable } from "./selectable.js";
 import { createInteractiveLabel } from "./utils.js";
 import { selectInventoryItem } from "../selectors/inventory.js";
+import { TRAIT_DEFINITIONS } from "../../engine/rules/trait_definitions.js";
+
+/**
+ * Formats an item's traits into a compact inline summary (e.g. "ATK +3, Crit Rate +15%").
+ * @param {Array<Object>} traits
+ * @returns {string}
+ */
+export function formatTraitSummary(traits) {
+    if (!Array.isArray(traits) || traits.length === 0) return "";
+    return traits
+        .map(t => {
+            const def = TRAIT_DEFINITIONS[t.code];
+            if (!def) return null;
+            const label = def.label ? def.label(t.dataId) : t.code;
+            const val = def.format ? def.format(t.value, t.dataId) : String(t.value);
+            return `${label} ${val}`;
+        })
+        .filter(Boolean)
+        .join(", ");
+}
 
 /**
  * @class Window_EquipItemSelect
@@ -77,6 +97,14 @@ export class Window_EquipItemSelect extends Window_Selectable {
             const label = createInteractiveLabel(item, 'item', { tooltipText });
             label.style.flexGrow = "1";
             row.appendChild(label);
+
+            const summary = formatTraitSummary(item.traits);
+            if (summary) {
+                const statSpan = document.createElement("span");
+                statSpan.className = "item-stat-summary";
+                statSpan.textContent = summary;
+                row.appendChild(statSpan);
+            }
 
             if (item.equippedBy) {
                 const extra = document.createElement("span");

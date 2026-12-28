@@ -94,6 +94,7 @@ export class Scene_Battle extends Scene_Base {
    */
   start() {
     this.battleWindow.updateAutoButton(SettingsAdapter.autoBattle);
+    this.battleWindow.setSpeedScale(SettingsAdapter.battleSpeedScale);
     this.battleBusy = false;
     this.battleWindow.logEl.textContent = "";
     this.battleWindow.btnRound.disabled = false;
@@ -299,6 +300,7 @@ export class Scene_Battle extends Scene_Base {
           return;
       }
 
+      this.battleWindow.setSpeedScale(SettingsAdapter.battleSpeedScale);
       this.battleBusy = true;
       this.actionTakenThisTurn = true;
       if (this.battleManager.state) this.battleManager.state.actionTakenThisTurn = true;
@@ -330,6 +332,7 @@ export class Scene_Battle extends Scene_Base {
       const events = this.battleManager.executeAction(action);
 
       if (events.length > 0) {
+           this.battleWindow.setSpeedScale(SettingsAdapter.battleSpeedScale);
            await this.animateEvents(events);
            this.renderBattleAscii();
            this.actionTakenThisTurn = true;
@@ -444,7 +447,11 @@ export class Scene_Battle extends Scene_Base {
 
     // Note: Actions are already planned by planRound() call at start or end of previous round.
 
-    const delay = (ms) => new Promise((res) => setTimeout(res, ms));
+    const speedScale = SettingsAdapter.battleSpeedScale;
+    this.battleWindow.setSpeedScale(speedScale);
+    const delay = (ms) => (speedScale <= 0
+        ? Promise.resolve()
+        : new Promise((res) => setTimeout(res, Math.max(1, Math.round(ms * speedScale)))));
     AudioAdapter.play('UI_SELECT');
 
     while (true) {
@@ -579,7 +586,11 @@ export class Scene_Battle extends Scene_Base {
    * @param {Array} events - The list of events to animate.
    */
   async animateEvents(events) {
-      const delay = (ms) => new Promise((res) => setTimeout(res, ms));
+      const speedScale = SettingsAdapter.battleSpeedScale;
+      this.battleWindow.setSpeedScale(speedScale);
+      const delay = (ms) => (speedScale <= 0
+          ? Promise.resolve()
+          : new Promise((res) => setTimeout(res, Math.max(1, Math.round(ms * speedScale)))));
       let appendNextResult = false;
 
       for (let i = 0; i < events.length; i++) {

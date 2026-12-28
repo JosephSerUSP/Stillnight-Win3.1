@@ -18,8 +18,15 @@ export class Window_Help extends Window_Base {
       <div class="help-section">
         <h2>Controls</h2>
         <div>• Click adjacent tiles (up/down/left/right) or use Arrow/WASD keys to move.</div>
-        <div>• Press F for formation, I for inventory, or Q for quests.</div>
+        <div>• Map: F for formation, I for inventory, Q for quests.</div>
+        <div>• Battle: Enter/Space to resolve round, O for Commander orders, I for item, F for formation, A for auto, Escape to cancel.</div>
         <div>• Click your current tile to use its stairs or shop again.</div>
+      </div>
+      <div class="help-section">
+        <h2>Combat &amp; Elements</h2>
+        <div>• 5-Color Pentagon: Red &gt; Green &gt; Blue &gt; Red; White ↔ Black (mutual weakness).</div>
+        <div>• Front row: +15% damage dealt &amp; taken. Back row: -15% damage dealt &amp; taken.</div>
+        <div>• Commander Orders (O): Mend (30 MP, heal + cure Weakened), Ward (40 MP, +6 DEF), Focus (25 MP, +25% ATK / +15% CRI &amp; focus fire).</div>
       </div>
       <div class="help-section">
         <h2>Map Legend</h2>
@@ -38,8 +45,8 @@ export class Window_Help extends Window_Base {
       </div>
       <div class="help-section">
         <h2>Tips</h2>
-        <div>• Front row deals more damage but takes more.</div>
-        <div>• Back row is safer but deals less melee damage.</div>
+        <div>• Creatures with Sense reveal breakable walls hiding shortcuts and alcoves.</div>
+        <div>• In town, rest at your House or pray at the Temple to restore HP, Commander MP, and cure Weakened.</div>
         <div>• Outside safe areas each step costs the Commander 1 MP per active member, including the Commander. At zero MP, further travel drains HP.</div>
       </div>
     `;

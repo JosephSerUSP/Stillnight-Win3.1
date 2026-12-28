@@ -1,6 +1,7 @@
 import { Window_Selectable } from "./selectable.js";
 import { UI } from "./builder.js";
 import { createInteractiveLabel } from "./utils.js";
+import { formatTraitSummary } from "./equip_select.js";
 
 /**
  * @class Window_Shop
@@ -151,6 +152,14 @@ export class Window_Shop extends Window_Selectable {
       // Insert interactive label
       const label = createInteractiveLabel(tpl, 'item');
       labelContainer.appendChild(label);
+
+      const summary = tpl.type === 'equipment' ? formatTraitSummary(tpl.traits) : '';
+      if (summary) {
+          const statSpan = document.createElement('span');
+          statSpan.className = 'item-stat-summary';
+          statSpan.textContent = summary;
+          labelContainer.appendChild(statSpan);
+      }
     });
   }
 }

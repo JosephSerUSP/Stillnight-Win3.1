@@ -22,7 +22,13 @@ export function useConsumableItem({
     rng: rngInstance = rng,
     progressionSystem = ProgressionSystem
 }) {
-    if (!item || !target || target.hp <= 0 || item.type === 'equipment') return [];
+    if (!item || item.type === 'equipment') return [];
+
+    const isAllAlly = item.scope === 'all-ally';
+    const targets = isAllAlly && Array.isArray(party?.members)
+        ? party.members.filter(m => m && m.hp > 0)
+        : (target && target.hp > 0 ? [target] : []);
+    if (targets.length === 0) return [];
 
     const inv = party?.inventory ?? (Array.isArray(subject?.inventory) ? subject.inventory : null);
     if (inv) {
@@ -37,46 +43,50 @@ export function useConsumableItem({
         battler: subject,
         itemName: item.name,
         item,
-        msg: `${subjectName} uses ${item.name} on ${target.name}.`
+        msg: isAllAlly
+            ? `${subjectName} uses ${item.name} on the party.`
+            : `${subjectName} uses ${item.name} on ${targets[0].name}.`
     }];
 
     if (Array.isArray(item.effects)) {
-        for (const effect of item.effects) {
-            const effectValue = effect.type === 'add_status'
-                ? { id: effect.status, chance: effect.chance }
-                : (effect.formula || effect.value);
-            const result = EffectSystem.apply(effect.type, effectValue, subject || item, target, {
-                progressionSystem,
-                rng: rngInstance
-            });
+        for (const currentTarget of targets) {
+            for (const effect of item.effects) {
+                const effectValue = effect.type === 'add_status'
+                    ? { id: effect.status, chance: effect.chance }
+                    : (effect.formula || effect.value);
+                const result = EffectSystem.apply(effect.type, effectValue, subject || item, currentTarget, {
+                    progressionSystem,
+                    rng: rngInstance
+                });
 
-            if (!result) continue;
-            if (!result.battler) result.battler = subject;
+                if (!result) continue;
+                if (!result.battler) result.battler = subject;
 
-            if (!result.msg) {
-                if (result.type === 'heal') {
-                    result.msg = `  ${target.name} heals ${result.value} HP.`;
+                if (!result.msg) {
+                    if (result.type === 'heal') {
+                        result.msg = `  ${currentTarget.name} heals ${result.value} HP.`;
+                        result.animation = 'healing_sparkle';
+                    } else if (result.type === 'mp_heal') {
+                        result.msg = `  ${currentTarget.name} recovers ${result.value} MP.`;
+                    } else if (result.type === 'state_remove') {
+                        result.msg = `  ${currentTarget.name} is cured of ${result.status}.`;
+                    } else if (result.type === 'damage') {
+                        result.msg = `  ${currentTarget.name} takes ${result.value} damage.`;
+                    } else if (result.type === 'status') {
+                        result.msg = `  ${currentTarget.name} is afflicted with ${result.status}.`;
+                    } else if (result.type === 'recruit_egg') {
+                        result.msg = `  The egg hatches!`;
+                    } else if (result.type === 'maxHp') {
+                        result.msg = `  ${currentTarget.name}'s Max HP increased by ${result.value}.`;
+                    } else if (result.type === 'xp') {
+                        result.msg = `  ${currentTarget.name} gains ${result.value} XP.`;
+                    }
+                } else if (result.type === 'heal' && !result.animation) {
                     result.animation = 'healing_sparkle';
-                } else if (result.type === 'mp_heal') {
-                    result.msg = `  ${target.name} recovers ${result.value} MP.`;
-                } else if (result.type === 'state_remove') {
-                    result.msg = `  ${target.name} is cured of ${result.status}.`;
-                } else if (result.type === 'damage') {
-                    result.msg = `  ${target.name} takes ${result.value} damage.`;
-                } else if (result.type === 'status') {
-                    result.msg = `  ${target.name} is afflicted with ${result.status}.`;
-                } else if (result.type === 'recruit_egg') {
-                    result.msg = `  The egg hatches!`;
-                } else if (result.type === 'maxHp') {
-                    result.msg = `  ${target.name}'s Max HP increased by ${result.value}.`;
-                } else if (result.type === 'xp') {
-                    result.msg = `  ${target.name} gains ${result.value} XP.`;
                 }
-            } else if (result.type === 'heal' && !result.animation) {
-                result.animation = 'healing_sparkle';
-            }
 
-            events.push(result);
+                events.push(result);
+            }
         }
     }
 

@@ -123,7 +123,8 @@ export class PartyMenuController {
                 this.playEventAudio(e);
                 if (e.msg) this.scene.logMessage(e.msg);
                 if (e.type === 'xp' && e.result && e.result.leveledUp) {
-                    this.scene.logMessage(`[Level] ${target.name} grows to Lv${e.result.newLevel}! HP +${e.result.hpGain}.`);
+                    const leveled = e.target || target;
+                    this.scene.logMessage(`[Level] ${leveled.name} grows to Lv${e.result.newLevel}! HP +${e.result.hpGain}.`);
                     AudioAdapter.play('LEVEL_UP');
                 }
             });

@@ -17,6 +17,7 @@ export class Window_Battle extends Window_Base {
     // Store for context lookups and presentation-only visibility (never mutate domain battlers)
     this.screenData = null;
     this._hiddenBattlers = new WeakSet();
+    this.speedScale = 1;
 
     // 1. Content: Terminal with Viewport and Log
     const contentStructure = {
@@ -119,6 +120,10 @@ export class Window_Battle extends Window_Base {
 
   setHandlers(handlers) {
       this.handlers = { ...this.handlers, ...handlers };
+  }
+
+  setSpeedScale(scale) {
+      this.speedScale = Number.isFinite(scale) ? Math.max(0, scale) : 1;
   }
 
   updateAutoButton(isAuto) {
@@ -334,11 +339,22 @@ export class Window_Battle extends Window_Base {
    */
   animateBattleHpGauge(battler, startHp, endHp) {
     return new Promise((resolve) => {
-      const duration = 500;
-      const interval = 30;
-      let elapsed = 0;
-
       const ctx = this._getBattlerContext(battler);
+      if (this.speedScale <= 0) {
+          if (ctx) {
+              const hpEl = this.getHpElement(ctx.index, ctx.isEnemy);
+              if (hpEl) {
+                  const gaugeLength = ctx.isSummoner ? GAUGE_LENGTH_SUMMONER : GAUGE_LENGTH_STANDARD;
+                  hpEl.textContent = formatHpGaugeText(endHp, battler.maxHp, gaugeLength);
+              }
+          }
+          resolve();
+          return;
+      }
+
+      const duration = Math.max(16, Math.round(500 * this.speedScale));
+      const interval = Math.max(10, Math.round(30 * this.speedScale));
+      let elapsed = 0;
 
       const interpolator = () => {
         elapsed += interval;
@@ -368,6 +384,7 @@ export class Window_Battle extends Window_Base {
    * Applies a visual animation class to a battler's DOM element.
    */
   animateBattler(battler, animationType) {
+    if (this.speedScale <= 0) return;
     const ctx = this._getBattlerContext(battler);
     if (!ctx) return;
 
@@ -402,10 +419,14 @@ export class Window_Battle extends Window_Base {
    */
   animateBattlerName(battler) {
     return new Promise((resolve) => {
+      if (this.speedScale <= 0) {
+          resolve();
+          return;
+      }
       const originalName = battler.name;
       let frame = 0;
       const maxFrames = 15;
-      const interval = 50;
+      const interval = Math.max(10, Math.round(50 * this.speedScale));
 
       const ctx = this._getBattlerContext(battler);
       const battlerEl = ctx ? this.getBattlerElement(ctx.index, ctx.isEnemy) : null;
@@ -478,7 +499,16 @@ export class Window_Battle extends Window_Base {
 
            if (anim.type === "death_sequence") {
                const hpEl = this.getHpElement(ctx.index, ctx.isEnemy);
-               const delay = (ms) => new Promise((res) => setTimeout(res, ms));
+               if (this.speedScale <= 0) {
+                   if (hpEl) hpEl.textContent = `[]`;
+                   if (battlerElement) {
+                       this._hiddenBattlers.add(target);
+                       battlerElement.style.visibility = 'hidden';
+                   }
+                   resolve();
+                   return;
+               }
+               const delay = (ms) => new Promise((res) => setTimeout(res, Math.max(1, Math.round(ms * this.speedScale))));
 
                const collapse = async () => {
                    if (hpEl) {
@@ -500,9 +530,13 @@ export class Window_Battle extends Window_Base {
            }
 
            if (anim.type === "text_flow" || anim.type === "text_flow_liquid") {
+               if (this.speedScale <= 0) {
+                   resolve();
+                   return;
+               }
                const originalText = targetEl.textContent;
-               const duration = anim.duration || 1000;
-               const interval = anim.interval || 50;
+               const duration = Math.max(20, Math.round((anim.duration || 1000) * this.speedScale));
+               const interval = Math.max(10, Math.round((anim.interval || 50) * this.speedScale));
                const sequence = anim.sequence || "*";
                const color = anim.color || "";
 
@@ -607,6 +641,12 @@ export class Window_Battle extends Window_Base {
         return;
       }
 
+      if (this.speedScale <= 0) {
+        previewContainer.style.visibility = 'hidden';
+        resolve();
+        return;
+      }
+
       const originalName = actionNameSpan.dataset.actionName || "";
       if (!originalName) {
         previewContainer.style.visibility = 'hidden';
@@ -615,7 +655,7 @@ export class Window_Battle extends Window_Base {
       }
 
       let currentName = originalName;
-      const interval = 50;
+      const interval = Math.max(10, Math.round(50 * this.speedScale));
       const originalLength = originalName.length;
 
       const step = () => {
@@ -635,7 +675,7 @@ export class Window_Battle extends Window_Base {
              setTimeout(() => {
                  targetLabel.classList.remove('blink');
                  finalize();
-             }, 200);
+             }, Math.max(16, Math.round(200 * this.speedScale)));
           } else {
              finalize();
           }

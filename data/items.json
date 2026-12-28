@@ -45,6 +45,7 @@
     "id": "elixir_of_insight",
     "name": "Elixir of Insight",
     "type": "consumable",
+    "scope": "all-ally",
     "cost": 100,
     "description": "Grant a small amount of XP to the party.",
     "icon": 65,
