@@ -330,9 +330,16 @@ export class DialogueHandler {
         }
 
         try {
-            const result = QuestSystem.completeQuest(this.session.quests, quest, this.party, this.dataManager);
+            const result = QuestSystem.completeQuest(this.session.quests, quest, this.party, this.dataManager, this.session?.rng);
             if (result.ok) {
                 this.scene.logMessage(`[Quest] Completed: ${quest.name}.`);
+                if (result.xpAwarded > 0) {
+                    this.scene.logMessage(`[Quest] Gained ${result.xpAwarded} XP.`);
+                }
+                for (const { member, newLevel, hpGain } of result.levelUps || []) {
+                    this.scene.logMessage(`[Level] ${member.name} grows to Lv${newLevel}! HP +${hpGain}.`);
+                    AudioAdapter.play('LEVEL_UP');
+                }
                 this.scene.setStatus(`${quest.name} completed.`);
                 AudioAdapter.play('ITEM_GET');
 

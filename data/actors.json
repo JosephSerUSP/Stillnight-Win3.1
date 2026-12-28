@@ -122,6 +122,7 @@
     "skills": [
       "attack",
       "holySmite",
+      "tidalPulse",
       "divineFavor"
     ],
     "flavor": "A celestial being tasked with guiding the lost. Its patience is legendary.",
@@ -156,6 +157,7 @@
     "skills": [
       "attack",
       "holySmite",
+      "tidalPulse",
       "divineFavor",
       "soothingMote"
     ],
@@ -225,6 +227,7 @@
       "attack",
       "shadowClaw",
       "infernalPact",
+      "tidalPulse",
       "drainKiss"
     ],
     "flavor": "A demon that invades dreams to steal vitality.",
@@ -467,6 +470,7 @@
     "skills": [
       "attack",
       "flameRebirth",
+      "emberFang",
       "divineFavor"
     ],
     "expGrowth": 10,
@@ -553,6 +557,7 @@
     "skills": [
       "attack",
       "shadowClaw",
+      "emberFang",
       "infernalPact"
     ],
     "flavor": "A savage leopard demon. It smells of brimstone and burnt hair.",
@@ -585,6 +590,7 @@
     ],
     "skills": [
       "attack",
+      "emberFang",
       "soothingMote",
       "divineFavor"
     ],

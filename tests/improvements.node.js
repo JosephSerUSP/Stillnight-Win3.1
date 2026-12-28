@@ -15,6 +15,7 @@ import { RandomWalkGenerator, FixedLayoutGenerator } from '../src/generators/dun
 import { TransitionLogic } from '../src/engine/graph/transition.js';
 import { DirectorSystem } from '../src/engine/systems/director.js';
 import { InterpreterSystem } from '../src/engine/systems/interpreter.js';
+import { QuestSystem } from '../src/engine/systems/quest.js';
 import { BattleSystem, COMMANDER_ORDERS } from '../src/engine/systems/battle.js';
 import { skills as authoredSkills } from '../data/skills.js';
 import { passives as authoredPassives } from '../data/passives.js';
@@ -898,4 +899,38 @@ test('Step 4: BREAKABLE_WALL pushes onBreak reward script when destroyed', () =>
     assert.equal(party.inventory.some(i => i.id === 'sigil_ink'), true);
     assert.equal(events.some(e => e.type === 'WALL_BROKEN' && e.x === 2 && e.y === 2), true);
     assert.equal(events.some(e => e.type === 'LOG' && e.text === 'Hidden alcove opened!'), true);
+});
+
+test('QuestSystem.completeQuest awards XP, returns levelUps, and sets reward flags', () => {
+    const party = new Game_Party();
+    const ally = new Game_Battler(testActors[1]);
+    const fallen = new Game_Battler(testActors[2]);
+    fallen.hp = 0;
+    party.slots[0] = ally;
+    party.slots[1] = fallen;
+    party.inventory.push({ id: 'obsidian_shard', name: 'Obsidian Shard', type: 'quest' });
+
+    const log = { active: [], completed: [] };
+    QuestSystem.acceptQuest(log, 'q_test');
+    const questDef = {
+        id: 'q_test',
+        name: 'Test Contract',
+        requirements: { items: [{ id: 'obsidian_shard', qty: 1, consume: true }] },
+        rewards: {
+            gold: 120,
+            xp: 100,
+            items: [{ id: 'wind_charm', qty: 1 }],
+            flags: ['q_done']
+        }
+    };
+    const res = QuestSystem.completeQuest(log, questDef, party, { items: [{ id: 'wind_charm', name: 'Wind Charm', type: 'equipment' }] }, new RNG(7));
+
+    assert.equal(res.ok, true);
+    assert.equal(res.xpAwarded, 100);
+    assert.ok(Array.isArray(res.levelUps) && res.levelUps.length === 1);
+    assert.equal(party.gold, 120);
+    assert.equal(party.storyFlags.q_done, true);
+    assert.equal(party.hasItem('wind_charm'), true);
+    assert.equal(party.hasItem('obsidian_shard'), false);
+    assert.equal(fallen.xp, 0);
 });

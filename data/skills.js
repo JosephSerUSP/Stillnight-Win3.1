@@ -73,6 +73,26 @@ export const skills = {
             { type: 'hp_damage', formula: '6 + 1.4 * a.level' }
         ]
     },
+    tidalPulse: {
+        id: 'tidalPulse',
+        name: 'Tidal Pulse',
+        target: 'enemy-any',
+        element: 'Blue',
+        description: "Crashes a wave of freezing water into a foe.",
+        effects: [
+            { type: 'hp_damage', formula: '6 + 1.3 * a.level' }
+        ]
+    },
+    emberFang: {
+        id: 'emberFang',
+        name: 'Ember Fang',
+        target: 'enemy-any',
+        element: 'Red',
+        description: "Rends a foe with searing embers.",
+        effects: [
+            { type: 'hp_damage', formula: '7 + 1.3 * a.level' }
+        ]
+    },
     divineFavor: {
         id: 'divineFavor',
         name: 'Divine Favor',

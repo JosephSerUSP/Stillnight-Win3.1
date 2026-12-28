@@ -376,3 +376,20 @@ test('all defined passives are assigned to at least one actor', () => {
         );
     }
 });
+
+test('every color in the 5-element pentagon has an offensive skill used by at least one actor', () => {
+    const usedSkillIds = new Set();
+    for (const actor of actors) {
+        for (const sid of actor.skills || []) usedSkillIds.add(sid);
+    }
+
+    for (const el of elementIds) {
+        const covered = Object.values(skills).some(sk =>
+            sk.element === el &&
+            usedSkillIds.has(sk.id) &&
+            Array.isArray(sk.effects) &&
+            sk.effects.some(ef => ef.type === 'hp_damage' || ef.type === 'hp_drain')
+        );
+        assert.ok(covered, `Element '${el}' has no offensive skill assigned to any actor`);
+    }
+});

@@ -1,3 +1,5 @@
+import { ProgressionSystem } from "./progression.js";
+
 /**
  * @class QuestSystem
  * @description Pure helpers for managing quest state and rewards.
@@ -42,7 +44,7 @@ export class QuestSystem {
      * @param {Object} dataManager
      * @returns {{ ok: boolean, reason?: string }}
      */
-    static completeQuest(log, questDef, party, dataManager) {
+    static completeQuest(log, questDef, party, dataManager, rngInstance = undefined) {
         if (!log) return { ok: false, reason: 'missing_log' };
         log.active = log.active || [];
         log.completed = log.completed || [];
@@ -54,12 +56,12 @@ export class QuestSystem {
         }
 
         this.consumeRequirements(questDef, party);
-        this.applyRewards(questDef, party, dataManager);
+        const rewardResult = this.applyRewards(questDef, party, dataManager, rngInstance);
 
         log.active = log.active.filter(q => q.id !== questDef.id);
         log.completed.push({ id: questDef.id, completedAt: Date.now() });
 
-        return { ok: true };
+        return { ok: true, ...rewardResult };
     }
 
     /**
@@ -102,10 +104,28 @@ export class QuestSystem {
      * @param {import("../../objects/party.js").Game_Party} party
      * @param {Object} dataManager
      */
-    static applyRewards(questDef, party, dataManager) {
+    static applyRewards(questDef, party, dataManager, rngInstance = undefined) {
         const rewards = questDef.rewards || {};
+        const levelUps = [];
+        let xpAwarded = 0;
         if (rewards.gold) {
             party.gold += rewards.gold;
+        }
+        if (rewards.xp > 0) {
+            const pool = Array.isArray(party.activeMembers)
+                ? party.activeMembers
+                : (Array.isArray(party.members) ? party.members : []);
+            const living = pool.filter(m => m && m.hp > 0);
+            if (living.length > 0) {
+                const share = Math.max(1, Math.round(rewards.xp / living.length));
+                for (const m of living) {
+                    const res = ProgressionSystem.gainXp(m, share, rngInstance);
+                    if (res?.leveledUp) {
+                        levelUps.push({ member: m, newLevel: res.newLevel, hpGain: res.hpGain });
+                    }
+                }
+                xpAwarded = rewards.xp;
+            }
         }
         if (Array.isArray(rewards.items)) {
             for (const r of rewards.items) {
@@ -121,5 +141,6 @@ export class QuestSystem {
                 party.storyFlags[flag] = true;
             }
         }
+        return { levelUps, xpAwarded };
     }
 }
