@@ -2,11 +2,11 @@
 export class InterpreterState {
     constructor() {
         this.stack = [];         // Call stack for nested sequences
-        this.programCounter = 0; // Current index in the active sequence
         this.locals = {};        // Local variables for the current scope
         this.waitMode = null;    // 'input', 'time', 'animation'
         this.waitValue = 0;      // Duration or callback
         this.activeEvent = null; // The event object being processed (context)
+        this.dialogue = null;    // Resumable graph cursor { graphId, currentNodeId, history, returnStack }
     }
 
     /**

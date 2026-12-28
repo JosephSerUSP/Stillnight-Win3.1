@@ -29,6 +29,14 @@ export class SceneManager {
     scene.start();
   }
 
+  replace(scene) {
+    if (this._currentScene) {
+      this._currentScene.stop();
+    }
+    this._currentScene = scene;
+    scene.start();
+  }
+
   pop() {
     if (this._currentScene) {
       this._currentScene.stop();

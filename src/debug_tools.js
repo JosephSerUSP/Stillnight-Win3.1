@@ -6,15 +6,17 @@ import { Game_Base } from "./objects/game_base.js";
 import { Game_Action } from "./objects/action.js";
 import { ThemeManager } from "./presentation/managers/theme.js";
 import { settingsStore } from "./infrastructure/settings.js";
-import { AudioDebug } from "./adapters/audio_adapter.js";
+import { AudioAdapter, AudioDebug } from "./adapters/audio_adapter.js";
 import { BattleAdapter } from "./adapters/battle_adapter.js";
 import { InterpreterAdapter } from "./adapters/interpreter_adapter.js";
 import { BattleSystem } from "./engine/systems/battle.js";
 import { ProgressionSystem } from "./engine/systems/progression.js";
+import { QuestSystem } from "./engine/systems/quest.js";
+import { QuestLogState } from "./engine/session/quest_state.js";
 import { Scene_Boot, Scene_Map as Scene_Map_Class, Scene_Battle, Scene_Shop } from "./presentation/scenes/scenes.js";
 
 const ConfigDebug = {};
-for (const key of ['autoBattle','windowAnimations','masterVolume','sfxVolume','musicVolume']) {
+for (const key of ['autoBattle','windowAnimations','masterVolume','sfxVolume','musicVolume','theme']) {
   Object.defineProperty(ConfigDebug, key, {
     enumerable: true,
     get: () => settingsStore.get(key),
@@ -24,6 +26,9 @@ for (const key of ['autoBattle','windowAnimations','masterVolume','sfxVolume','m
         key === 'autoBattle' || key === 'windowAnimations' ? !!value : value,
         { persist: false }
       );
+      if (key === 'masterVolume' || key === 'sfxVolume' || key === 'musicVolume') {
+        AudioAdapter.updateVolumes();
+      }
     }
   });
 }
@@ -45,4 +50,6 @@ export function exposeGlobals(instances = {}) {
     window.ConfigManager = ConfigDebug;
     window.SoundManager = AudioDebug;
     window.ProgressionSystem = ProgressionSystem;
+    window.QuestSystem = QuestSystem;
+    window.QuestLogState = QuestLogState;
 }

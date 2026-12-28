@@ -1,4 +1,6 @@
 import { ProgressionSystem } from "../../engine/systems/progression.js";
+import { BattleSystem } from "../../engine/systems/battle.js";
+import { Registry } from "../../engine/data/registry.js";
 
 // Helper: Calculate XP Percent
 function calculateXpPercent(level, expGrowth, currentXp) {
@@ -7,7 +9,7 @@ function calculateXpPercent(level, expGrowth, currentXp) {
     return Math.min(100, Math.max(0, ((currentXp || 0) / xpNeeded) * 100));
 }
 
-export function selectBattlerView(battler, index, type, partyInstance, battleManager) {
+export function selectBattlerView(battler, index, type, partyInstance, battleManager, floorDepth = 1) {
     if (!battler || battler.hidden) return null;
 
     const isEnemy = type === 'enemy';
@@ -16,9 +18,20 @@ export function selectBattlerView(battler, index, type, partyInstance, battleMan
     // Evolution Status
     let evoStatus = 'NONE';
     if (!isEnemy && partyInstance) {
-         const status = ProgressionSystem.getEvolutionStatus(battler, partyInstance.inventory || [], 1, partyInstance.gold || 0);
+         const status = ProgressionSystem.getEvolutionStatus(battler, partyInstance.inventory || [], floorDepth, partyInstance.gold || 0);
          evoStatus = status.status;
     }
+
+    // Active status effects
+    const states = (battler.states || []).map(s => {
+        const def = Registry.getState(s.id);
+        return {
+            id: s.id,
+            name: def?.name || s.id,
+            turns: s.turns ?? 0,
+            restricted: (def?.restriction || 0) >= 4
+        };
+    });
 
     // Action Preview
     let actionPreview = null;
@@ -41,7 +54,10 @@ export function selectBattlerView(battler, index, type, partyInstance, battleMan
                 actionName: actionName,
                 target: targetView,
                 hitsAll: planned.hitsAll === true,
-                isOppositeTeam: (isActorEnemy !== isTargetEnemy)
+                isOppositeTeam: (isActorEnemy !== isTargetEnemy),
+                turnOrder: planned.turnOrder || null,
+                skillElement: planned.skillElement || null,
+                elementMultiplier: planned.elementMultiplier ?? 1.0
             };
          }
     }
@@ -66,8 +82,10 @@ export function selectBattlerView(battler, index, type, partyInstance, battleMan
         // Equipment (for tooltip/display)
         equipmentItem: battler.equipmentItem ? { name: battler.equipmentItem.name, description: battler.equipmentItem.description } : null,
 
-        // Meta
+        // Meta / Tactical
         role: battler.role,
+        row: type === 'party' ? (index <= 1 ? 'Front' : 'Back') : null,
+        states,
         evolutionStatus: evoStatus,
         actionPreview: actionPreview,
 
@@ -82,27 +100,25 @@ export function selectBattlerView(battler, index, type, partyInstance, battleMan
     };
 }
 
-export function selectBattleScreen(party, enemies, battleManager) {
-    const enemyViews = enemies.map((e, i) => selectBattlerView(e, i, 'enemy', null, battleManager)); // Keep nulls to preserve indices? No, Window_Battle expects compact array for enemies usually.
-    // Wait, Window_Battle logic: `battlers.forEach((e, idx) => render(e, idx, 'enemy'));`
-    // If I pass [null, view], idx 0 is null. idx 1 is view.
-    // Position for view is calculated based on idx 1.
-    // This assumes the original enemies array had a gap?
-    // Usually enemies array is packed. But if an enemy is dead/hidden?
-    // If selectBattlerView returns null for hidden enemy, and we keep it as null in array:
-    // Window_Battle skips it. Position for next enemy uses higher index. Correct.
+export function selectBattleScreen(party, enemies, battleManager, floorDepth = 1) {
+    const enemyViews = enemies.map((e, i) => selectBattlerView(e, i, 'enemy', null, battleManager, floorDepth));
 
     // Party members (0-3)
     const partyViewsFull = party.slots.slice(0, 4).map((p, i) => {
         if (!p) return null;
-        return selectBattlerView(p, i, 'party', party, battleManager);
+        return selectBattlerView(p, i, 'party', party, battleManager, floorDepth);
     });
 
-    const summonerView = party.slots[4] ? selectBattlerView(party.slots[4], 4, 'summoner', party, battleManager) : null;
+    const summonerView = party.slots[4] ? selectBattlerView(party.slots[4], 4, 'summoner', party, battleManager, floorDepth) : null;
 
     return {
         enemies: enemyViews,
         party: partyViewsFull,
-        summoner: summonerView
+        summoner: summonerView,
+        round: battleManager?.round || 1,
+        fleeChance: BattleSystem.getFleeChance(party),
+        isSneakAttack: !!battleManager?.isSneakAttack,
+        isPlayerFirstStrike: !!battleManager?.state?.isPlayerFirstStrike,
+        isBossBattle: !!battleManager?.state?.isBossBattle
     };
 }

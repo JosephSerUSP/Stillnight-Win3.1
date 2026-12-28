@@ -30,10 +30,11 @@ async function test() {
     if (specificEnemies.length === 0) console.error("FAIL: No enemies generated");
     if (specificEnemies[0].name !== 'Wolf') console.error("FAIL: Expected Wolf, got " + specificEnemies[0].name);
 
-    // Test 3: Boss
-    const boss = EncounterAdapter.createBoss(5, dataManager);
-    console.log("Boss:", boss.name);
-    if (boss.name !== "🌑 Eternal Warden") console.error("FAIL: Boss name mismatch");
+    // Test 3: Boss (authored role === 'Boss' spawns exactly 1)
+    const bosses = EncounterAdapter.generateEnemies(mapFloor, { id: 'boss' }, 5, dataManager);
+    console.log("Boss:", bosses.map(e => e.name));
+    if (bosses.length !== 1) { console.error("FAIL: Expected 1 boss, got " + bosses.length); process.exit(1); }
+    if (bosses[0].name !== "Boss") { console.error("FAIL: Boss name mismatch"); process.exit(1); }
 
     console.log("Done.");
 }

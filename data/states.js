@@ -58,6 +58,15 @@ export const states = {
             { code: 'PARAM_PLUS', dataId: 'atk', value: 3 }
         ]
     },
+    poison: {
+        id: 'poison',
+        name: 'Poison',
+        icon: 11,
+        duration: 3,
+        traits: [
+            { code: 'HRG', value: -0.08 }
+        ]
+    },
     weakened: {
         id: 'weakened',
         name: 'Weakened',
@@ -67,6 +76,25 @@ export const states = {
             { code: 'PARAM_RATE', dataId: 'atk', value: 0.5 },
             { code: 'PARAM_RATE', dataId: 'def', value: 0.5 },
             { code: 'PARAM_RATE', dataId: 'asp', value: 0.5 }
+        ]
+    },
+    ward: {
+        id: 'ward',
+        name: 'Ward',
+        icon: 1,
+        duration: 2,
+        traits: [
+            { code: 'PARAM_PLUS', dataId: 'def', value: 6 }
+        ]
+    },
+    focus: {
+        id: 'focus',
+        name: 'Focus',
+        icon: 1,
+        duration: 2,
+        traits: [
+            { code: 'PARAM_RATE', dataId: 'atk', value: 1.25 },
+            { code: 'CRI', value: 0.15 }
         ]
     }
 };

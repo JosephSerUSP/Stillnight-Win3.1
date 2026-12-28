@@ -15,7 +15,8 @@ export class Window_Confirm extends Window_Base {
     this.content.appendChild(this.messageEl);
 
     this.btnOk = this.addButton("OK", () => {});
-    this.btnCancel = this.addButton("Cancel", () => this.onUserClose());
+    this.btnCancel = this.addButton("Cancel", null);
+    this.btnCancel.onclick = () => this.onUserClose();
   }
 }
 
@@ -114,6 +115,13 @@ export class Window_ConfirmEffect extends Window_Base {
         this.slotChangeEl.appendChild(createInteractiveLabel(item, 'item', { showTooltip: true }));
 
         this.traitListEl.innerHTML = "";
+        if (item.scope === 'all-ally') {
+            const scopeNote = document.createElement("div");
+            scopeNote.textContent = "Applies to entire living party.";
+            scopeNote.style.fontWeight = "bold";
+            scopeNote.style.marginBottom = "4px";
+            this.traitListEl.appendChild(scopeNote);
+        }
         const changes = this.calculateUseDiff(member, item);
         if (changes.length === 0) {
             this.traitListEl.textContent = "No visible effect.";

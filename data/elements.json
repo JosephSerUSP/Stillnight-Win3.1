@@ -1,8 +1,7 @@
 {
-  "Light": { "strong": ["Dark"], "weak": ["Bone"] },
-  "Dark":  { "strong": ["Light"], "weak": ["Light"] },
-  "Bone":  { "strong": ["Light"], "weak": ["Earth"] },
-  "Wind":  { "strong": ["Water"], "weak": ["Earth"] },
-  "Earth": { "strong": ["Wind"], "weak": ["Water"] },
-  "Water": { "strong": ["Earth"], "weak": ["Wind"] }
+  "Red":   { "strong": ["Green"], "weak": ["Blue"] },
+  "Green": { "strong": ["Blue"],  "weak": ["Red"] },
+  "Blue":  { "strong": ["Red"],   "weak": ["Green"] },
+  "White": { "strong": ["Black"], "weak": ["Black"] },
+  "Black": { "strong": ["White"], "weak": ["White"] }
 }

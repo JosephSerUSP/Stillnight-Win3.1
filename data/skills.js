@@ -73,6 +73,26 @@ export const skills = {
             { type: 'hp_damage', formula: '6 + 1.4 * a.level' }
         ]
     },
+    tidalPulse: {
+        id: 'tidalPulse',
+        name: 'Tidal Pulse',
+        target: 'enemy-any',
+        element: 'Blue',
+        description: "Crashes a wave of freezing water into a foe.",
+        effects: [
+            { type: 'hp_damage', formula: '6 + 1.3 * a.level' }
+        ]
+    },
+    emberFang: {
+        id: 'emberFang',
+        name: 'Ember Fang',
+        target: 'enemy-any',
+        element: 'Red',
+        description: "Rends a foe with searing embers.",
+        effects: [
+            { type: 'hp_damage', formula: '7 + 1.3 * a.level' }
+        ]
+    },
     divineFavor: {
         id: 'divineFavor',
         name: 'Divine Favor',
@@ -121,7 +141,10 @@ export const skills = {
         target: 'self',
         element: 'Red',
         description: "Rise from the ashes.",
-        effects: []
+        effects: [
+            { type: 'hp_heal', formula: '8 + 1.5 * a.level' },
+            { type: 'add_status', status: 'regen', chance: 1.0, duration: 3 }
+        ]
     },
 
     // Nurse
@@ -157,6 +180,18 @@ export const skills = {
         effects: [
             { type: 'hp_drain', formula: '4 + 0.6 * a.level' },
             { type: 'add_status', status: 'sleep', chance: 0.5, duration: 3 }
+        ]
+    },
+
+    // Shadow Stalker
+    assassinate: {
+        id: 'assassinate',
+        name: 'Assassinate',
+        target: 'enemy-any',
+        element: 'Black',
+        description: "A lethal strike aimed at an unguarded vital point.",
+        effects: [
+            { type: 'hp_damage', formula: '10 + 1.6 * a.level' }
         ]
     },
 

@@ -20,6 +20,7 @@ export class SoundService {
   }
 
   static _volume(kind) {
+    if (this._settings.get('muted') === true) return 0;
     return Number(this._settings.get('masterVolume') ?? DEFAULT_SETTINGS.masterVolume)
       * Number(this._settings.get(kind) ?? DEFAULT_SETTINGS[kind]);
   }
@@ -82,10 +83,30 @@ export class SoundService {
     }
   }
 
+  static _unlockBound = false;
+
+  static _resumeContext() {
+    if (!this._audioCtx || this._audioCtx.state !== 'suspended') return;
+    this._audioCtx.resume?.()?.catch?.(() => {});
+    if (!this._unlockBound && typeof document !== 'undefined') {
+      this._unlockBound = true;
+      const unlock = () => {
+        this._audioCtx?.resume?.()?.catch?.(() => {});
+        if (this._audioCtx?.state === 'running') {
+          document.removeEventListener('pointerdown', unlock);
+          document.removeEventListener('keydown', unlock);
+          this._unlockBound = false;
+        }
+      };
+      document.addEventListener('pointerdown', unlock);
+      document.addEventListener('keydown', unlock);
+    }
+  }
+
   static playMusic(key) {
     this._initializeContext();
     if (!this._audioCtx) return;
-    if (this._audioCtx.state === 'suspended') this._audioCtx.resume();
+    this._resumeContext();
     if (this._currentMusicKey === key && this._musicPlayer.isPlaying) { this.updateVolumes(); return; }
     const data = this._midiData.get(key);
     if (!data) { console.warn(`SoundService: Music '${key}' not found or not loaded.`); this.stopMusic(); return; }
@@ -120,7 +141,7 @@ export class SoundService {
     if (sfxVol <= 0) return;
     this._initializeContext();
     if (!this._audioCtx) return;
-    if (this._audioCtx.state === 'suspended') this._audioCtx.resume();
+    this._resumeContext();
     let soundDef = this._soundMap[key];
     if (!soundDef) return;
     this._sfxCount++;
@@ -131,12 +152,23 @@ export class SoundService {
       let buffer = this._buffers.get(key);
       if (!buffer) { await this.loadSound(key, soundDef); buffer = this._buffers.get(key); }
       if (buffer) {
-        const source = this._audioCtx.createBufferSource();
-        source.buffer = buffer;
-        const gainNode = this._audioCtx.createGain();
-        gainNode.gain.value = (options.volume !== undefined ? options.volume : 0.5) * sfxVol;
-        if (options.pitch) source.playbackRate.value = options.pitch;
-        source.connect(gainNode); gainNode.connect(this._audioCtx.destination); source.onended = onEnd; source.start(0);
+        try {
+          const source = this._audioCtx.createBufferSource();
+          source.buffer = buffer;
+          const gainNode = this._audioCtx.createGain();
+          gainNode.gain.value = (options.volume !== undefined ? options.volume : 0.5) * sfxVol;
+          if (options.pitch) source.playbackRate.value = options.pitch;
+          source.connect(gainNode);
+          gainNode.connect(this._audioCtx.destination);
+          source.onended = () => {
+            try { source.disconnect?.(); gainNode.disconnect?.(); } catch (_e) { /* ignore */ }
+            onEnd();
+          };
+          source.start(0);
+        } catch (error) {
+          console.warn("SoundService buffer playback error:", error);
+          onEnd();
+        }
       } else onEnd();
       return;
     }
@@ -154,12 +186,17 @@ export class SoundService {
         oscillator.frequency.value = freq;
         const noteVol = note.volume || 0.3;
         gainNode.gain.value = (options.volume !== undefined ? options.volume : 0.5) * noteVol * sfxVol;
-        oscillator.connect(gainNode); gainNode.connect(this._audioCtx.destination);
+        oscillator.connect(gainNode);
+        gainNode.connect(this._audioCtx.destination);
+        oscillator.onended = () => {
+          try { oscillator.disconnect?.(); gainNode.disconnect?.(); } catch (_e) { /* ignore */ }
+        };
         const startTime = now + (note.start || 0) / 1000;
         const duration = (note.duration || 100) / 1000;
         const endTime = (note.start || 0) + (note.duration || 100);
         if (endTime > maxDuration) maxDuration = endTime;
-        oscillator.start(startTime); oscillator.stop(startTime + duration);
+        oscillator.start(startTime);
+        oscillator.stop(startTime + duration);
       } catch (e) { console.error("SoundService note error:", e); }
     });
     setTimeout(onEnd, maxDuration);
@@ -170,7 +207,7 @@ export class SoundService {
     if (sfxVol <= 0) return;
     this._initializeContext();
     if (!this._audioCtx) return;
-    if (this._audioCtx.state === 'suspended') this._audioCtx.resume();
+    this._resumeContext();
     this._sfxCount++;
     this.updateVolumes();
     const onEnd = () => { this._sfxCount--; if (this._sfxCount <= 0) { this._sfxCount = 0; this.updateVolumes(); } };
@@ -180,8 +217,14 @@ export class SoundService {
       oscillator.type = "square";
       oscillator.frequency.value = frequency;
       gainNode.gain.value = 0.2 * sfxVol;
-      oscillator.connect(gainNode); gainNode.connect(this._audioCtx.destination);
-      oscillator.start(); oscillator.stop(this._audioCtx.currentTime + duration / 1000); oscillator.onended = onEnd;
+      oscillator.connect(gainNode);
+      gainNode.connect(this._audioCtx.destination);
+      oscillator.start();
+      oscillator.stop(this._audioCtx.currentTime + duration / 1000);
+      oscillator.onended = () => {
+        try { oscillator.disconnect?.(); gainNode.disconnect?.(); } catch (_e) { /* ignore */ }
+        onEnd();
+      };
     } catch (_e) { onEnd(); }
   }
 }

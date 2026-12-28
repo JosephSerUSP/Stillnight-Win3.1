@@ -1,6 +1,7 @@
 import { Window_Selectable } from "./selectable.js";
 import { UI } from "./builder.js";
 import { createInteractiveLabel } from "./utils.js";
+import { formatTraitSummary } from "./equip_select.js";
 
 /**
  * @class Window_Shop
@@ -27,9 +28,9 @@ export class Window_Shop extends Window_Selectable {
             },
             {
                 type: 'flex', // Gold Row
-                props: { className: 'window-row' },
+                props: { className: 'window-row', style: { gap: '4px' } },
                 children: [
-                    { type: 'label', props: { text: 'Current gold: ' } },
+                    { type: 'label', props: { text: 'Current gold:' } },
                     { type: 'label', props: { className: 'shop-gold' } }
                 ]
             },
@@ -109,9 +110,9 @@ export class Window_Shop extends Window_Selectable {
     }
 
     this._data.forEach((tpl, index) => {
-      let price = tpl.cost;
+      let price = tpl.cost || 0;
       if (this.mode === 'sell') {
-          price = Math.floor(tpl.cost / 2);
+          price = Math.floor((tpl.cost || 0) / 2);
       }
 
       const isBuyMode = this.mode === 'buy';
@@ -151,6 +152,14 @@ export class Window_Shop extends Window_Selectable {
       // Insert interactive label
       const label = createInteractiveLabel(tpl, 'item');
       labelContainer.appendChild(label);
+
+      const summary = tpl.type === 'equipment' ? formatTraitSummary(tpl.traits) : '';
+      if (summary) {
+          const statSpan = document.createElement('span');
+          statSpan.className = 'item-stat-summary';
+          statSpan.textContent = summary;
+          labelContainer.appendChild(statSpan);
+      }
     });
   }
 }

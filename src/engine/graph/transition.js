@@ -1,16 +1,23 @@
 import { QuestSystem } from "../systems/quest.js";
+import { random, rng } from "../../core/utils.js";
 
 export class TransitionLogic {
     /**
-     * Evaluates a condition string against the session state.
-     * @param {string} conditionStr - e.g. "flag:met_alicia", "hasItem:potion", "questStatus:id:active"
+     * Evaluates a condition string (or comma-separated compound condition) against the session state.
+     * @param {string} conditionStr - e.g. "flag:met_alicia", "hasItem:potion, questStatus:id:active"
      * @param {Object} session - The game session (party, exploration, etc.)
      * @returns {boolean}
      */
     static evaluate(conditionStr, session) {
         if (!conditionStr) return true;
 
-        const parts = conditionStr.split(':');
+        const clauses = conditionStr.split(',').map(c => c.trim()).filter(Boolean);
+        if (clauses.length === 0) return true;
+        if (clauses.length > 1) {
+            return clauses.every(clause => this.evaluate(clause, session));
+        }
+
+        const parts = clauses[0].split(':');
         const type = parts[0];
 
         switch (type) {
@@ -74,7 +81,7 @@ export class TransitionLogic {
             case 'random': {
                 // Format: random:0.5 (50% chance)
                 const chance = parseFloat(parts[1]);
-                return Math.random() < chance;
+                return random(session?.rng || rng) < chance;
             }
 
             default:

@@ -1,23 +1,28 @@
 import { InterpreterSystem } from "../engine/systems/interpreter.js";
-import { DirectorSystem } from "../engine/systems/director.js";
+import { InterpreterState } from "../engine/session/interpreter_state.js";
 import { AudioAdapter } from "./audio_adapter.js";
-import { renderCreatureInfo } from "../presentation/windows/index.js";
-import { Game_Battler } from "../objects/battler.js";
-import { QuestSystem } from "../engine/systems/quest.js";
-import { randInt } from "../core/utils.js";
+import { RecruitHandler } from "./recruit_handler.js";
+import { DialogueHandler } from "./dialogue_handler.js";
 
 /**
  * @class InterpreterAdapter
  * @description Adapter that bridges Scene_Map and InterpreterSystem.
- * Replaces the old Logic-heavy Game_Interpreter.
+ * Delegates recruitment to RecruitHandler and graph dialogue/quests to DialogueHandler.
  */
 export class InterpreterAdapter {
     constructor(sceneContext) {
         this.scene = sceneContext;
         this.system = new InterpreterSystem();
-        this._activeNpc = null;
-        this._onRecruitCallback = null;
+        this.recruitHandler = new RecruitHandler(this);
+        this.dialogueHandler = new DialogueHandler(this);
     }
+
+    get director() { return this.dialogueHandler.director; }
+    set director(v) { this.dialogueHandler.director = v; }
+    get _activeNpc() { return this.dialogueHandler.activeNpc; }
+    set _activeNpc(v) { this.dialogueHandler.activeNpc = v; }
+    get _graphReturnStack() { return this.dialogueHandler.graphReturnStack; }
+    set _graphReturnStack(v) { this.dialogueHandler.graphReturnStack = v; }
 
     get dataManager() { return this.scene.dataManager; }
     get windowManager() { return this.scene.windowManager; }
@@ -26,32 +31,32 @@ export class InterpreterAdapter {
     get map() { return this.scene.map; }
     get session() { return this.scene.session; }
 
-    execute(action, event) {
-        const session = {
+    _buildContext() {
+        return {
             party: this.party,
             map: this.map,
+            quests: this.session.quests,
+            rng: this.session?.rng,
+            content: this.session?.content,
             dataManager: this.dataManager
         };
+    }
 
+    execute(action, event) {
+        const session = this._buildContext();
         const events = this.system.executeAction(action, event, session);
-        this.processSystemEvents(events, session); // pass session for callbacks
+        this.processSystemEvents(events, session);
     }
 
     async executeSequence(sequence, eventContext) {
-        const session = {
-            party: this.party,
-            map: this.map,
-            dataManager: this.dataManager
-        };
-
-        // Lock input at start of sequence
+        const session = this._buildContext();
         this.scene.inputLocked = true;
 
         try {
-            const state = new (await import("../engine/session/interpreter_state.js")).InterpreterState();
+            const state = new InterpreterState();
             state.start(sequence, eventContext);
 
-            while(state.stack.length > 0) {
+            while (state.stack.length > 0) {
                 const events = this.system.runUntilPause(state, session);
                 await this.processSystemEvents(events, session, state);
 
@@ -59,8 +64,6 @@ export class InterpreterAdapter {
                     await new Promise(r => setTimeout(r, state.waitValue));
                     state.waitMode = null;
                 } else if (state.waitMode === 'input') {
-                    // Wait for UI callback to clear waitMode
-                    // We need a promise that resolves when UI is done
                     await new Promise(resolve => {
                         this._inputResolver = resolve;
                     });
@@ -68,11 +71,9 @@ export class InterpreterAdapter {
                     state.waitMode = null;
                 }
 
-                // Allow frame
                 await new Promise(r => setTimeout(r, 0));
             }
         } finally {
-            // Ensure input is unlocked even if errors occur
             this.scene.inputLocked = false;
         }
     }
@@ -105,21 +106,19 @@ export class InterpreterAdapter {
                     this.scene.gainXp(e.member, e.amount);
                     break;
                 case 'GIVE_XP':
-                    // Generic: Give XP to all active members
                     this.party.members.forEach(m => this.scene.gainXp(m, e.amount));
                     break;
                 case 'BATTLE_START':
-                    // Pass full encounter data from event payload
                     this.scene.startBattle(e.x, e.y, e.encounterData, e.isSneakAttack, e.isPlayerFirstStrike);
                     break;
                 case 'SHOP_START':
                     this.scene.startShop(e.shopId);
                     break;
                 case 'RECRUIT_OPEN':
-                    this._openRecruitEvent(e.options);
+                    this.openRecruitEvent(e.options);
                     break;
                 case 'NPC_DIALOGUE_OPEN':
-                    this._openNpcEvent(e.id);
+                    this.dialogueHandler.openNpcEvent(e.id);
                     break;
                 case 'DESCEND':
                     this._descendStairs();
@@ -140,10 +139,13 @@ export class InterpreterAdapter {
                     this.scene.checkPermadeath();
                     break;
                 case 'QUEST_OFFER':
-                    this._openQuestOffer(e.questId, e);
+                    this.dialogueHandler.openQuestOffer(e.questId, e);
                     break;
                 case 'QUEST_COMPLETE':
-                    this._completeQuest(e.questId, e);
+                    this.dialogueHandler.completeQuest(e.questId, e);
+                    break;
+                case 'CLEAR_EVENT':
+                    this.clearEventTile();
                     break;
                 default:
                     console.warn(`InterpreterAdapter: Unhandled event type '${e.type}'`);
@@ -171,14 +173,12 @@ export class InterpreterAdapter {
     }
 
     _showChoices(e, state) {
-        // e.options = [{ label, script }]
         const choices = e.options.map((opt, idx) => ({
             label: opt.label,
             onClick: () => {
                 if (opt.script && state) {
                     state.push(opt.script);
                 }
-
                 this.windowManager.close(this.scene.hudManager.eventWindow);
                 this.resumeInput(idx);
             }
@@ -186,14 +186,13 @@ export class InterpreterAdapter {
 
         this.scene.hudManager.eventWindow.updateChoices(choices);
         if (!this.windowManager.stack.includes(this.scene.hudManager.eventWindow)) {
-             // Fallback if no text preceded
-             this.scene.hudManager.eventWindow.show({
-                 title: "Choice",
-                 description: "Make a choice:",
-                 style: 'terminal',
-                 choices: choices
-             });
-             this.windowManager.push(this.scene.hudManager.eventWindow);
+            this.scene.hudManager.eventWindow.show({
+                title: "Choice",
+                description: "Make a choice:",
+                style: 'terminal',
+                choices: choices
+            });
+            this.windowManager.push(this.scene.hudManager.eventWindow);
         }
     }
 
@@ -207,11 +206,13 @@ export class InterpreterAdapter {
     }
 
     _descendStairs() {
+        const leaving = this.map.floors[this.map.floorIndex];
+        if (leaving?.depth === 3 && this.party?.storyFlags) {
+            this.party.storyFlags.boss_killed_floor_3 = true;
+        }
         if (this.map.floorIndex + 1 >= this.map.floors.length) {
             this.scene.logMessage("[Floor] You find no further descent. The run ends here.");
-            this.scene.runActive = false;
-            this.scene.setStatus("No deeper floors. Run over (for now).");
-            this.scene.updateAll();
+            this.scene.finishRun('victory');
             return;
         }
         this.map.floorIndex++;
@@ -240,35 +241,25 @@ export class InterpreterAdapter {
         const f = this.map.floors[this.map.floorIndex];
         f.discovered = true;
 
-        // Find connection to current (deeper) floor to spawn near it
-        // We look for 'stairs' or 'descend' events
-        // Default to start if not found
         let spawnX = f.startX;
         let spawnY = f.startY;
 
         if (f.events) {
-            // Find stairs down (that lead to the floor we just came from)
             const stairsDown = f.events.find(e => e.id === 'stairs' || e.type === 'stairs');
             if (stairsDown) {
-                // Find valid adjacent tile
                 const adj = [
                     { x: stairsDown.x + 1, y: stairsDown.y },
                     { x: stairsDown.x - 1, y: stairsDown.y },
                     { x: stairsDown.x, y: stairsDown.y + 1 },
                     { x: stairsDown.x, y: stairsDown.y - 1 }
                 ];
-
-                // Filter for valid floor tiles
                 const valid = adj.filter(pos => {
-                    if (pos.x < 0 || pos.x >= this.map.config.MAX_W || pos.y < 0 || pos.y >= this.map.config.MAX_H) return false;
-                    const tile = f.tiles[pos.y][pos.x];
-                    return tile !== '#';
+                    if (pos.x < 0 || pos.x >= this.map.MAX_W || pos.y < 0 || pos.y >= this.map.MAX_H) return false;
+                    return f.tiles[pos.y][pos.x] !== '#';
                 });
-
                 if (valid.length > 0) {
-                    const chosen = valid[0]; // Pick first valid
-                    spawnX = chosen.x;
-                    spawnY = chosen.y;
+                    spawnX = valid[0].x;
+                    spawnY = valid[0].y;
                 }
             }
         }
@@ -282,135 +273,6 @@ export class InterpreterAdapter {
         this.scene.checkMusic();
     }
 
-    _openRecruitEvent(options = {}) {
-         const { forcedId, cost: forcedCost, onRecruit } = options;
-        this._onRecruitCallback = onRecruit;
-
-        let recruit;
-        if (forcedId) {
-             recruit = this.dataManager.actors.find(a => a.id === forcedId);
-        }
-
-        if (!recruit) {
-            const floor = this.map.floors[this.map.floorIndex];
-            if (floor && floor.recruits && floor.recruits.length > 0) {
-                const recruitId = floor.recruits[randInt(0, floor.recruits.length - 1)];
-                recruit = this.dataManager.actors.find(a => a.id === recruitId);
-            }
-            if (!recruit) {
-                const availableCreatures = this.dataManager.actors.filter(creature => creature.isRecruitable);
-                if (availableCreatures.length === 0) {
-                    this.scene.logMessage(this.dataManager.terms.recruit.no_one_here);
-                    return;
-                }
-                recruit = availableCreatures[randInt(0, availableCreatures.length - 1)];
-            }
-        }
-
-        const cost = forcedCost !== undefined ? forcedCost : randInt(25, 75);
-
-        renderCreatureInfo(this.scene.hudManager.recruitWindow.bodyEl, recruit, {
-            showElement: true,
-            showEquipment: true,
-            showPassives: true,
-            showSkills: true,
-            showFlavor: true,
-            dataManager: this.dataManager
-        });
-
-        this.scene.hudManager.recruitWindow.buttonsEl.innerHTML = "";
-        const joinBtn = document.createElement("button");
-        joinBtn.className = "win-btn";
-        joinBtn.textContent = `Pay ${cost} Gold`;
-        joinBtn.addEventListener("click", () => {
-            if (this.party.gold >= cost) {
-                this.party.gold -= cost;
-                this.attemptRecruit(recruit);
-            } else {
-                this.scene.logMessage(`[Recruit] You don't have enough gold.`);
-                this.closeRecruitEvent();
-            }
-        });
-        const declineBtn = document.createElement("button");
-        declineBtn.className = "win-btn";
-        declineBtn.textContent = "Decline";
-        declineBtn.addEventListener("click", () => {
-            this.scene.logMessage(`[Recruit] You decline ${recruit.name}'s offer.`);
-            this.closeRecruitEvent();
-        });
-        this.scene.hudManager.recruitWindow.buttonsEl.appendChild(joinBtn);
-        this.scene.hudManager.recruitWindow.buttonsEl.appendChild(declineBtn);
-
-        this.windowManager.push(this.scene.hudManager.recruitWindow);
-        this.scene.setStatus("Recruit encountered.");
-        AudioAdapter.play('UI_SELECT');
-    }
-
-    closeRecruitEvent() {
-        this._onRecruitCallback = null;
-        this.windowManager.close(this.scene.hudManager.recruitWindow);
-        this.scene.setStatus("Exploration");
-    }
-
-    attemptRecruit(recruit) {
-        if (this.party.hasEmptySlot()) {
-            this.party.addMember(Game_Battler.create(recruit));
-            this.scene.logMessage(`[Recruit] ${recruit.name} joins your party.`);
-            this.scene.setStatus(
-                this.dataManager.terms.recruit.recruited.replace("{0}", recruit.name)
-            );
-
-            if (this._onRecruitCallback) {
-                this._onRecruitCallback();
-                this._onRecruitCallback = null;
-            }
-
-            this.clearEventTile();
-            this.closeRecruitEvent();
-            this.scene.updateParty();
-            return;
-        }
-         this.scene.hudManager.recruitWindow.bodyEl.innerHTML =
-            this.dataManager.terms.recruit.party_full;
-        this.scene.hudManager.recruitWindow.buttonsEl.innerHTML = "";
-        this.party.members.forEach((m, idx) => {
-            const btn = document.createElement("button");
-            btn.className = "win-btn";
-            btn.textContent = m.name;
-            btn.addEventListener("click", () => {
-                this.replaceMemberWithRecruit(idx, recruit);
-            });
-            this.scene.hudManager.recruitWindow.buttonsEl.appendChild(btn);
-        });
-        const cancelBtn = document.createElement("button");
-        cancelBtn.className = "win-btn";
-        cancelBtn.textContent = "Cancel";
-        cancelBtn.addEventListener("click", () => {
-            this.scene.logMessage(this.dataManager.terms.recruit.decide_not_to_replace);
-            this.closeRecruitEvent();
-        });
-        this.scene.hudManager.recruitWindow.buttonsEl.appendChild(cancelBtn);
-    }
-
-    replaceMemberWithRecruit(index, recruit) {
-        const replaced = this.party.members[index];
-        this.scene.logMessage(
-            this.dataManager.terms.recruit.replace_member
-                .replace("{0}", replaced.name)
-                .replace("{1}", recruit.name)
-        );
-        this.party.replaceMember(index, Game_Battler.create(recruit));
-
-        if (this._onRecruitCallback) {
-            this._onRecruitCallback();
-            this._onRecruitCallback = null;
-        }
-
-        this.clearEventTile();
-        this.scene.updateParty();
-        this.closeRecruitEvent();
-    }
-
     clearEventTile() {
         if (this.scene.currentInteractionEvent) {
             this.map.removeEvent(this.map.floorIndex, this.scene.currentInteractionEvent.x, this.scene.currentInteractionEvent.y);
@@ -419,264 +281,16 @@ export class InterpreterAdapter {
         this.scene.updateGrid();
     }
 
-    _openNpcEvent(npcId) {
-         if (this.dataManager.graphs && this.dataManager.graphs[npcId]) {
-            this._startGraphDialogue(npcId, this.dataManager.graphs[npcId]);
-            return;
-        }
-        console.warn(`NPC '${npcId}' not found (Graph missing).`);
-        this.closeEvent();
-    }
+    // Delegated recruitment API
+    openRecruitEvent(options = {}) { return this.recruitHandler.openRecruitEvent(options); }
+    _openRecruitEvent(options = {}) { return this.recruitHandler.openRecruitEvent(options); }
+    closeRecruitEvent() { return this.recruitHandler.closeRecruitEvent(); }
+    attemptRecruit(recruit, cost = 0) { return this.recruitHandler.attemptRecruit(recruit, cost); }
+    replaceMemberWithRecruit(slotIndex, recruit, cost = 0) { return this.recruitHandler.replaceMemberWithRecruit(slotIndex, recruit, cost); }
 
-    _startGraphDialogue(graphId, graphData) {
-         if (!this.director) {
-            this.director = new DirectorSystem();
-        }
-        this._activeNpc = { id: graphId, data: graphData };
-        const observer = {
-            onNode: (node) => this._renderGraphNode(node),
-            onAction: (node) => this._executeGraphAction(node),
-            onEnd: () => this.closeEvent()
-        };
-        const session = {
-            party: this.party,
-            quests: this.session.quests
-        };
-        this.director.start(graphId, graphData, session, observer);
-        this.scene.setStatus(`Talking to ${graphData.name || 'someone'}.`);
-        AudioAdapter.play('UI_SELECT');
-    }
-
-     _renderGraphNode(node) {
-        const graphData = this._activeNpc.data;
-        const choices = [];
-
-        if (node.type === 'CHOICE') {
-            node.options.forEach((opt, index) => {
-                choices.push({
-                    label: opt.label,
-                    onClick: () => this.director.handleInput({ type: 'OPTION_SELECTED', index })
-                });
-            });
-        } else if (node.type === 'TEXT') {
-            choices.push({
-                label: "Continue",
-                onClick: () => this.director.handleInput({ type: 'CONTINUE' })
-            });
-        }
-
-        let speakers = node.speakers;
-        if (!speakers && graphData.layout === 'visual_novel' && graphData.portrait) {
-             speakers = [{ id: graphData.portrait, active: true, emotion: 'neutral' }];
-        }
-
-        this.scene.hudManager.eventWindow.show({
-            title: graphData.name || "Event",
-            description: node.content || "",
-            layout: graphData.layout || 'visual_novel',
-            portrait: graphData.portrait,
-            speakers: speakers,
-            style: 'terminal',
-            choices: choices
-        });
-
-        if (!this.windowManager.stack.includes(this.scene.hudManager.eventWindow)) {
-            this.windowManager.push(this.scene.hudManager.eventWindow);
-        }
-    }
-
-    _executeGraphAction(node) {
-        try {
-            if (node.action === 'OPEN_SHOP') {
-                this.scene.startShop(node.shopId);
-                this.director.advance();
-            } else if (node.action === 'TELEPORT') {
-                this.director.end();
-                this.closeEvent();
-                this._descendStairs();
-            } else if (node.action === 'OFFER_QUEST') {
-                this._openQuestOffer(node.questId, {
-                    nextState: node.next,
-                    acceptState: node.acceptNode,
-                    declineState: node.declineNode
-                });
-            } else if (node.action === 'COMPLETE_QUEST') {
-                this._completeQuest(node.questId, {
-                    nextState: node.next,
-                    completeState: node.completeNode
-                });
-            } else if (node.action === 'close') {
-                this.director.end();
-            } else {
-                 this.director.advance();
-            }
-        } catch (error) {
-            console.error("InterpreterAdapter: Error executing graph action", error);
-            this.scene.logMessage(`[Error] Event action failed: ${error.message}`);
-            // Attempt to recover by ending event
-            this.closeEvent();
-        }
-    }
-
-    closeEvent() {
-        this.windowManager.close(this.scene.hudManager.eventWindow);
-        if (this.scene.hudManager.questWindow) {
-            this.windowManager.close(this.scene.hudManager.questWindow);
-        }
-        this._activeNpc = null;
-        this.scene.updateAll();
-
-        // Ensure any pending input wait is resolved (e.g., if closed via Esc)
-        this.resumeInput();
-    }
-
-    _getQuestDefinition(questId) {
-        if (!questId || !this.dataManager.quests) return null;
-        const quests = this.dataManager.quests;
-        const quest = quests[questId] || (Array.isArray(quests) ? quests.find(q => q.id === questId) : null);
-        if (!quest) return null;
-        return { id: questId, ...quest };
-    }
-
-    _enrichQuestRewards(questDef) {
-        if (!questDef.rewards || !Array.isArray(questDef.rewards.items)) return questDef;
-
-        const items = (this.dataManager.items || []);
-        const enriched = questDef.rewards.items.map(r => {
-            const itemDef = items.find(i => i.id === r.id);
-            return {
-                ...r,
-                name: r.name || itemDef?.name,
-                icon: r.icon || itemDef?.icon,
-            };
-        });
-
-        return {
-            ...questDef,
-            rewards: {
-                ...questDef.rewards,
-                items: enriched
-            }
-        };
-    }
-
-    _openQuestOffer(questId, choice = {}) {
-        const quest = this._getQuestDefinition(questId);
-        if (!quest) {
-            console.warn(`Quest '${questId}' not found.`);
-            this.scene.logMessage(`[Error] Quest data missing for '${questId}'.`);
-            // Attempt to fallback to decline state or just advance
-            if (this.director) this.director.advance();
-            return;
-        }
-
-        try {
-            const status = QuestSystem.getStatus(this.session.quests, questId);
-            const questData = this._enrichQuestRewards(quest);
-
-            const onAccept = () => {
-                const result = QuestSystem.acceptQuest(this.session.quests, questId);
-                if (result.ok) {
-                    this.scene.logMessage(`[Quest] Accepted: ${quest.name}.`);
-                    this.scene.setStatus(`Quest accepted: ${quest.name}`);
-                    AudioAdapter.play('UI_SELECT');
-                    this.windowManager.close(this.scene.hudManager.questWindow);
-
-                    const nextState = choice.acceptState || choice.nextState;
-                    if (this.director && nextState) {
-                        this.director.walker.moveTo(nextState);
-                        this.director.processCurrentNode();
-                    } else if (this.director) { // Fallback if in graph but no state
-                        this.director.advance();
-                    } else {
-                        this.closeEvent();
-                    }
-                } else {
-                    this.scene.logMessage(`[Quest] ${quest.name} is already ${result.reason}.`);
-                }
-            };
-
-            const onDecline = () => {
-                this.windowManager.close(this.scene.hudManager.questWindow);
-                const nextState = choice.declineState;
-                if (this.director && nextState) {
-                    this.director.walker.moveTo(nextState);
-                    this.director.processCurrentNode();
-                } else if (this.director) {
-                    this.director.advance();
-                } else {
-                    this.closeEvent();
-                }
-            };
-
-            this.scene.hudManager.questWindow.show({
-                quest: questData,
-                npcName: this._activeNpc?.data?.name,
-                status,
-                onAccept,
-                onDecline,
-            });
-            if (!this.windowManager.stack.includes(this.scene.hudManager.questWindow)) {
-                this.windowManager.push(this.scene.hudManager.questWindow);
-            }
-        } catch (err) {
-            console.error("Error opening quest offer:", err);
-            this.scene.logMessage("[Error] Failed to open quest window.");
-            if (this.director) this.director.advance();
-        }
-    }
-
-    _completeQuest(questId, choice = {}) {
-        const quest = this._getQuestDefinition(questId);
-        if (!quest) {
-            console.warn(`Quest '${questId}' not found.`);
-            this.scene.logMessage(`[Error] Quest data missing for '${questId}'.`);
-            if (this.director) this.director.advance();
-            return;
-        }
-
-        try {
-            const result = QuestSystem.completeQuest(this.session.quests, quest, this.party, this.dataManager);
-            if (result.ok) {
-                this.scene.logMessage(`[Quest] Completed: ${quest.name}.`);
-                this.scene.setStatus(`${quest.name} completed.`);
-                AudioAdapter.play('ITEM_GET');
-
-                const nextState = choice.completeState || choice.nextState;
-                if (this.director && nextState) {
-                    this.director.walker.moveTo(nextState);
-                    this.director.processCurrentNode();
-                } else if (this.director) {
-                    this.director.advance();
-                } else {
-                    this.closeEvent();
-                }
-                this.scene.updateAll();
-                return;
-            }
-
-            if (result.reason === 'requirements') {
-                this.scene.logMessage(`[Quest] You still need to bring the requested item.`);
-            } else if (result.reason === 'completed') {
-                this.scene.logMessage(`[Quest] ${quest.name} is already complete.`);
-            } else {
-                this.scene.logMessage(`[Quest] ${quest.name} is not active.`);
-            }
-
-            // If failed to complete, we might want to stay on current node or advance?
-            // Usually we stay or show failure text.
-            // Since this is an ACTION node, if we don't advance, we are stuck.
-            // But usually COMPLETE_QUEST action is triggered by a choice "Hand over item".
-            // If it fails, we should probably fall back to a failure node if provided?
-            // The graph logic in npc_laura.json uses a ROUTER to check `hasItem` first.
-            // So `action_complete_quest` should only be reached if requirements are met (mostly).
-            // But if it fails for other reasons, we advance to keep flow moving.
-            if (this.director) this.director.advance();
-
-        } catch (err) {
-             console.error("Error completing quest:", err);
-             this.scene.logMessage("[Error] Failed to complete quest.");
-             if (this.director) this.director.advance();
-        }
-    }
+    // Delegated dialogue & quest API
+    _openNpcEvent(npcId) { return this.dialogueHandler.openNpcEvent(npcId); }
+    _startGraphDialogue(graphId, graphData, resumeNode = null) { return this.dialogueHandler.startGraphDialogue(graphId, graphData, resumeNode); }
+    resumeDialogue(cursor) { return this.dialogueHandler.resumeDialogue(cursor); }
+    closeEvent() { return this.dialogueHandler.closeEvent(); }
 }

@@ -14,15 +14,22 @@
                 <div class="title">Stillnight – Windows 3.1 Stack</div>
             </div>
             <div class="sys-buttons">
-                <button class="win-btn" id="btn-theme" title="Theme">🎨</button>
-                <button class="win-btn" title="Minimize">_</button>
-                <button class="win-btn" title="Maximize">▢</button>
-                <button class="win-btn" title="Close">X</button>
+                <button class="win-btn" id="btn-mute" title="Mute Audio" aria-label="Mute Audio" aria-pressed="false">🔊</button>
+                <button class="win-btn" id="btn-theme" title="Cycle Theme" aria-label="Cycle Theme">🎨</button>
+                <button class="win-btn" id="btn-minimize" title="Minimize" aria-label="Minimize">_</button>
+                <button class="win-btn" id="btn-maximize" title="Maximize" aria-label="Maximize">▢</button>
+                <button class="win-btn" id="btn-close" title="Close" aria-label="Close">X</button>
             </div>
         </div>
         <div class="window-content" id="game-container">
             <!-- Game content will be dynamically inserted here -->
         </div>
+    </div>
+    <div class="desktop-tray" id="desktop-tray" hidden>
+        <button class="win-btn desktop-tray-btn" id="btn-restore-app" type="button" title="Restore Stillnight">
+            <span class="title-icon" aria-hidden="true"></span>
+            <span>Stillnight – Windows 3.1 Stack</span>
+        </button>
     </div>
 </div>
 

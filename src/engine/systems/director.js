@@ -23,6 +23,33 @@ export class DirectorSystem {
         this.processCurrentNode();
     }
 
+    /**
+     * Returns a plain serializable cursor for the active graph dialogue.
+     * @returns {{ graphId: string, currentNodeId: string, history: string[] }|null}
+     */
+    getCursor() {
+        if (!this.walker || this.walker.finished || !this.walker.currentNodeId) return null;
+        return {
+            graphId: this.walker.graphId,
+            currentNodeId: this.walker.currentNodeId,
+            history: [...this.walker.history]
+        };
+    }
+
+    /**
+     * Resumes a graph dialogue directly at a saved cursor node.
+     */
+    resumeFromCursor(cursor, graphData, session, observer) {
+        if (!cursor || !graphData?.nodes?.[cursor.currentNodeId]) return false;
+        this.walker = new GraphWalker(cursor.graphId, graphData);
+        this.walker.currentNodeId = cursor.currentNodeId;
+        this.walker.history = Array.isArray(cursor.history) ? [...cursor.history] : [];
+        this.session = session;
+        this.observer = observer;
+        this.processCurrentNode();
+        return true;
+    }
+
     handleInput(input) {
         if (!this.walker || this.walker.finished) return;
 
@@ -59,7 +86,13 @@ export class DirectorSystem {
         }
     }
 
-    processCurrentNode() {
+    _filterOptions(options = []) {
+        return options
+            .map((opt, index) => ({ ...opt, _optionIndex: index }))
+            .filter(opt => !opt.condition || TransitionLogic.evaluate(opt.condition, this.session));
+    }
+
+    processCurrentNode(_routerHops = 0) {
         if (!this.walker || this.walker.finished) return;
 
         const node = this.walker.getCurrentNode();
@@ -70,6 +103,11 @@ export class DirectorSystem {
 
         // Handle Router Nodes (Automatic branching)
         if (node.type === 'ROUTER') {
+            if (_routerHops >= 32) {
+                console.warn("DirectorSystem: Router cycle detected, ending dialogue.");
+                this.end();
+                return;
+            }
             let nextNodeId = null;
 
             if (node.branches) {
@@ -92,7 +130,7 @@ export class DirectorSystem {
 
             if (nextNodeId) {
                 this.walker.moveTo(nextNodeId);
-                this.processCurrentNode();
+                this.processCurrentNode(_routerHops + 1);
                 return;
             } else {
                 this.end();
@@ -120,13 +158,11 @@ export class DirectorSystem {
                  // We combine the TEXT content with the CHOICE content (if any)
                  const mergedNode = {
                      ...nextNode,
+                     options: this._filterOptions(nextNode.options),
                      content: node.content + (nextNode.content ? "\n\n" + nextNode.content : ""),
                      // Inherit visual properties from the TEXT node if missing in CHOICE node
                      portrait: nextNode.portrait || node.portrait,
                      speakers: nextNode.speakers || node.speakers,
-                     // Ensure the ID tracks the new node (though `type` is what matters mostly)
-                     // nextNode is the raw data object, it doesn't have ID property usually.
-                     // GraphWalker manages IDs.
                  };
 
                  // Interpolate text
@@ -145,6 +181,9 @@ export class DirectorSystem {
         if (this.observer && this.observer.onNode) {
             // Clone the node to avoid mutating the graph data with interpolated text
             const displayNode = { ...node };
+            if (displayNode.type === 'CHOICE' && Array.isArray(displayNode.options)) {
+                displayNode.options = this._filterOptions(displayNode.options);
+            }
             if (displayNode.content) {
                 displayNode.content = interpolateText(displayNode.content, this.session);
             }
@@ -171,6 +210,7 @@ export class DirectorSystem {
     }
 
     end() {
+        if (!this.walker) return;
         this.walker.finished = true;
         if (this.observer && this.observer.onEnd) {
             this.observer.onEnd();

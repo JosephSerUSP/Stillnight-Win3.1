@@ -84,6 +84,17 @@ export class Game_Party {
   }
 
   /**
+   * Average level of all current party members (rounded down).
+   * @type {number}
+   */
+  get averageLevel() {
+      const members = this.members;
+      if (members.length === 0) return 1;
+      const sum = members.reduce((acc, m) => acc + (m.level || 1), 0);
+      return Math.max(1, Math.floor(sum / members.length));
+  }
+
+  /**
    * Checks for party members with 0 HP and handles permadeath or rebirth traits.
    * @returns {Array<Object>} List of events (e.g., { type: 'DEATH', member: ... }, { type: 'REBIRTH', member: ... })
    */
@@ -134,7 +145,7 @@ export class Game_Party {
 
   /**
    * Initializes the party members based on starting data.
-   * @param {import("./managers.js").DataManager} dataManager - The data manager.
+   * @param {Object} dataManager - The content loader.
    */
   createInitialMembers(dataManager) {
     const { startingParty, actors, items } = dataManager;
@@ -273,11 +284,11 @@ export class Game_Party {
   }
 
   /**
-   * Checks if there is space in the party.
+   * Checks if there is space in the party (excluding fixed Summoner slot 4).
    * @returns {boolean}
    */
   hasEmptySlot() {
-      return this.slots.includes(null);
+      return this.slots.some((slot, idx) => idx !== 4 && slot === null);
   }
 
   /**
@@ -320,7 +331,7 @@ export class Game_Party {
    */
   addItem(itemDef, qty = 1) {
       for (let i = 0; i < qty; i++) {
-          this.inventory.push(itemDef);
+          this.inventory.push({ ...itemDef });
       }
   }
 
@@ -386,7 +397,9 @@ export class Game_Party {
               this.variables[key] = current * value;
               break;
           case 'div':
-              this.variables[key] = Math.floor(current / value);
+              if (value !== 0) {
+                  this.variables[key] = Math.floor(current / value);
+              }
               break;
           case 'set':
               this.variables[key] = value;
@@ -408,6 +421,7 @@ export class Game_Party {
               this.inventory.push(member.equipmentItem);
           }
           member.equipmentItem = null;
+          member.hp = Math.min(member.hp, member.maxHp);
           return { success: true, msg: `${member.name} unequipped item.` };
       } else if (item.equippedMember) {
           const otherMember = item.equippedMember;
@@ -417,17 +431,21 @@ export class Game_Party {
           }
           otherMember.equipmentItem = member.equipmentItem;
           member.equipmentItem = heldItem;
+          member.hp = Math.min(member.hp, member.maxHp);
+          otherMember.hp = Math.min(otherMember.hp, otherMember.maxHp);
           return { success: true, msg: `${member.name} swapped ${item.name} with ${otherMember.name}.` };
       } else {
+          const invIndex = this.inventory.findIndex((i) => i.id === item.id);
+          if (invIndex === -1) {
+              return { success: false, msg: "Item is no longer in inventory." };
+          }
+          const [realItem] = this.inventory.splice(invIndex, 1);
           if (member.equipmentItem) {
               this.inventory.push(member.equipmentItem);
           }
-          member.equipmentItem = item;
-          const invIndex = this.inventory.findIndex((i) => i.id === item.id);
-          if (invIndex > -1) {
-              this.inventory.splice(invIndex, 1);
-          }
-          return { success: true, msg: `${member.name} equipped ${item.name}.` };
+          member.equipmentItem = realItem;
+          member.hp = Math.min(member.hp, member.maxHp);
+          return { success: true, msg: `${member.name} equipped ${realItem.name}.` };
       }
   }
 }

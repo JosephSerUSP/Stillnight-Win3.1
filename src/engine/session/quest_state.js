@@ -17,7 +17,3 @@ export class QuestLogState {
         this.completed = [];
     }
 }
-
-if (typeof window !== 'undefined' && window.location.search.includes("test=true")) {
-    window.QuestLogState = QuestLogState;
-}

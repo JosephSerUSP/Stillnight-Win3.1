@@ -18,6 +18,8 @@ import {
   Window_StackNav,
   Window_Epilogue,
   Window_Chronicle,
+  Window_SaveSlots,
+  Window_Bestiary,
   WindowLayer
 } from "../windows/index.js";
 
@@ -74,7 +76,7 @@ export class HUDManager {
         this.optionsWindow = new Window_Options();
         this.windowLayer.addChild(this.optionsWindow);
 
-        this.audioWindow = new Window_Options("Audio Settings");
+        this.audioWindow = new Window_Options("Audio Settings", "audio-settings-window");
         this.windowLayer.addChild(this.audioWindow);
 
         this.audioPlayerWindow = new Window_AudioPlayer();
@@ -95,6 +97,12 @@ export class HUDManager {
         this.chronicleWindow = new Window_Chronicle();
         this.windowLayer.addChild(this.chronicleWindow);
 
+        this.saveSlotsWindow = new Window_SaveSlots();
+        this.windowLayer.addChild(this.saveSlotsWindow);
+
+        this.bestiaryWindow = new Window_Bestiary();
+        this.windowLayer.addChild(this.bestiaryWindow);
+
         this.setupDefaultCloseHandlers();
     }
 
@@ -110,11 +118,12 @@ export class HUDManager {
         this.audioPlayerWindow.onUserClose = () => close(this.audioPlayerWindow);
         this.infoWindow.onUserClose = () => close(this.infoWindow);
         this.helpWindow.onUserClose = () => close(this.helpWindow);
-        this.infoWindow.onUserClose = () => close(this.infoWindow);
         this.questWindow.onUserClose = () => close(this.questWindow);
         this.questLogWindow.onUserClose = () => close(this.questLogWindow);
         this.epilogueWindow.onUserClose = () => close(this.epilogueWindow);
         this.chronicleWindow.onUserClose = () => close(this.chronicleWindow);
+        this.saveSlotsWindow.onUserClose = () => close(this.saveSlotsWindow);
+        this.bestiaryWindow.onUserClose = () => close(this.bestiaryWindow);
         this.cardListWindow.onUserClose = () => close(this.cardListWindow);
     }
 

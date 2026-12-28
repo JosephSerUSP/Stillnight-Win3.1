@@ -1,15 +1,41 @@
 import { BattleState } from "../session/battle_state.js";
 import { EffectSystem } from "../rules/effects.js";
 import { ProgressionSystem } from "./progression.js";
-import { Registry } from "../data/registry.js";
-import { randInt, elementToAscii } from "../../core/utils.js";
+import { Registry, createContentCatalog } from "../data/registry.js";
+import { calculateElementMultiplier } from "../rules/elements.js";
+import { useConsumableItem } from "../rules/item_use.js";
+import { randInt, random, probabilisticRound, elementToAscii, rng } from "../../core/utils.js";
+import { COMMANDER_ORDERS, resolveCommanderOrder } from "./commander_orders.js";
+
+export { COMMANDER_ORDERS };
 
 /**
  * Pure-ish system for Battle logic.
  */
 export class BattleSystem {
-  constructor() {
-    this._hooks = {};
+  constructor({ rng: rngInstance = rng, content = null } = {}) {
+    this.rng = rngInstance;
+    this.content = createContentCatalog(content);
+  }
+
+  _getSkill(id) {
+    return this.content?.getSkill?.(id) ?? Registry.getSkill(id);
+  }
+
+  _getItem(id) {
+    return this.content?.getItem?.(id) ?? Registry.getItem(id);
+  }
+
+  _getState(id) {
+    return this.content?.getState?.(id) ?? Registry.getState(id);
+  }
+
+  _getElements() {
+    return this.content?.get?.('elements') ?? Registry.get('elements');
+  }
+
+  _getItems() {
+    return this.content?.get?.('items') ?? Registry.get('items') ?? [];
   }
 
   /**
@@ -60,7 +86,7 @@ export class BattleSystem {
 
         let totalSpeed = ctx.battler.asp || 0;
         if (action) {
-            totalSpeed = action.speed || totalSpeed;
+            totalSpeed = action.speed ?? totalSpeed;
         }
 
         return { ...ctx, action, totalSpeed };
@@ -85,28 +111,33 @@ export class BattleSystem {
    * Retrieves the intended action for a specific battler from the current turn queue.
    * @param {BattleState} state
    * @param {Object} battler - The battler to query.
-   * @returns {Object|null} The planned action info { actionName, target } or null.
+   * @returns {Object|null} The planned action info or null.
    */
   getPlannedAction(state, battler) {
       if (!state.turnQueue) return null;
 
-      const entry = state.turnQueue.find(e => e.battler === battler);
+      const idx = state.turnQueue.findIndex(e => e.battler === battler);
+      if (idx === -1) return null;
+      const entry = state.turnQueue[idx];
       if (!entry || !entry.action) return null;
 
       const action = entry.action;
-      let actionName = "Action";
+      const skill = (action.skillId ? this._getSkill(action.skillId) : null) || action.item || action._item || null;
+      const actionName = skill?.name || (action.skillId ? "Skill" : "Action");
 
-      if (action.skillId) {
-          const skill = Registry.getSkill(action.skillId);
-          actionName = skill ? skill.name : "Skill";
-      } else if (action._item) { // Legacy Game_Action property
-          actionName = action._item.name;
-      }
+      const skillElement = skill?.element || null;
+      const hasOffensive = !!skill?.effects?.some(e => e.type === 'hp_damage' || e.type === 'hp_drain');
+      const elementMultiplier = (skillElement && action.target && hasOffensive)
+          ? this._elementMultiplier([skillElement], action.target.elements)
+          : 1.0;
 
       return {
           actionName,
           target: action.target,
-          hitsAll: !!action.item?.target?.includes('all-')
+          hitsAll: !!skill?.target?.includes('all-'),
+          turnOrder: idx + 1,
+          skillElement,
+          elementMultiplier
       };
   }
 
@@ -139,14 +170,14 @@ export class BattleSystem {
 
       const skillId = battler.actorData?.phases
           ? this._nextPatternSkill(battler)
-          : skills[randInt(0, skills.length - 1)];
+          : skills[randInt(0, skills.length - 1, this.rng)];
 
       let action = {
           subject: battler,
           speed: battler.asp || 0
       };
 
-      const skill = Registry.getSkill(skillId);
+      const skill = this._getSkill(skillId);
       let scope = 'enemy';
 
       if (skill) {
@@ -169,7 +200,7 @@ export class BattleSystem {
                   return (curr.hp / curr.maxHp) < (prev.hp / prev.maxHp) ? curr : prev;
               });
           } else {
-              action.target = validTargets[randInt(0, validTargets.length - 1)];
+              action.target = validTargets[randInt(0, validTargets.length - 1, this.rng)];
           }
       }
 
@@ -256,6 +287,17 @@ export class BattleSystem {
   }
 
   /**
+   * Executes a Commander tactical order spending Commander MP.
+   * @param {BattleState} state
+   * @param {string} orderId
+   * @param {Object} [options]
+   * @returns {{ ok: boolean, reason?: string, order?: Object, events: Array }}
+   */
+  executeCommanderOrder(state, orderId, options = {}) {
+      return resolveCommanderOrder(this, state, orderId, options);
+  }
+
+  /**
    * Executes an action.
    * @param {BattleState} state
    * @param {Object} action
@@ -269,15 +311,35 @@ export class BattleSystem {
 
       if (!subject || subject.hp <= 0) return [];
 
-      // Re-targeting logic
-      if (!target || target.hp <= 0) {
-           let scope = 'enemy';
-           if (action.item) scope = action.item.target || 'enemy';
+      // Check restricting states (e.g., Sleep / Dead with restriction >= 4)
+      if (Array.isArray(subject.states)) {
+          const restricting = subject.states.find(s => {
+              const def = this._getState(s.id);
+              return def && (def.restriction || 0) >= 4;
+          });
+          if (restricting) {
+              const def = this._getState(restricting.id);
+              const stateName = def?.name || restricting.id;
+              events.push({
+                  type: 'restricted',
+                  battler: subject,
+                  state: stateName,
+                  msg: `${subject.name} cannot act (${stateName})!`
+              });
+              return events;
+          }
+      }
 
+      // Re-targeting logic
+      const scope = action.item?.target || 'enemy';
+      const needsRetarget = scope.includes('dead')
+          ? (!target || target.hp > 0)
+          : (!target || target.hp <= 0);
+      if (needsRetarget) {
            const targets = this._getValidTargets(state, subject, scope);
 
            if (targets.length > 0) {
-               target = targets[randInt(0, targets.length - 1)];
+               target = targets[randInt(0, targets.length - 1, this.rng)];
                action.target = target;
            } else {
                return []; // Fizzle
@@ -296,7 +358,7 @@ export class BattleSystem {
 
   _executeSkill(state, action, events) {
       const battler = action.subject;
-      const skill = action.item || Registry.getSkill(action.skillId);
+      const skill = action.item || this._getSkill(action.skillId);
 
       if (!skill) return;
 
@@ -313,7 +375,7 @@ export class BattleSystem {
           ? this._getValidTargets(state, battler, skill.target)
           : [action.target];
       for (const target of targets) {
-          this._applySkillEffects(skill, battler, target, boost, events);
+          this._applySkillEffects(state, skill, battler, target, boost, events);
           if (target.actorData?.phases && target.hp > 0) {
               const phase = this._advancePhase(target);
               if (phase?.line) events.push({ type: 'phase', battler: target, msg: phase.line });
@@ -321,17 +383,80 @@ export class BattleSystem {
       }
   }
 
-  _applySkillEffects(skill, battler, target, boost, events) {
+  _getRowRole(state, battler) {
+      if (!battler || battler.isEnemy || battler.role === 'Summoner') return 'neutral';
+      const slots = state?.participants?.party?.slots;
+      if (!Array.isArray(slots)) return 'neutral';
+      const slotIdx = slots.indexOf(battler);
+      if (slotIdx === 0 || slotIdx === 1) return 'front';
+      if (slotIdx === 2 || slotIdx === 3) return 'back';
+      return 'neutral';
+  }
+
+  _removeWakeOnDamageStates(target, events) {
+      if (!Array.isArray(target.states) || target.hp <= 0) return;
+      const toRemove = target.states
+          .map(s => s.id)
+          .filter(id => this._getState(id)?.removeAtDamage);
+      for (const id of toRemove) {
+          target.removeState(id);
+          const def = this._getState(id);
+          events.push({
+              type: 'state_remove',
+              target,
+              status: id,
+              msg: `  ${target.name}'s ${def?.name || id} broke!`
+          });
+      }
+  }
+
+  _applySkillEffects(state, skill, battler, target, boost, events) {
+      const hasOffensive = skill.effects.some(e => e.type === 'hp_damage' || e.type === 'hp_drain');
+
+      // Evasion (EVA) check for offensive skills targeting another battler
+      if (hasOffensive && target !== battler) {
+          const eva = target.getPassiveValue?.('EVA') || 0;
+          if (eva > 0 && random(this.rng) < eva) {
+              events.push({
+                  type: 'miss',
+                  battler,
+                  target,
+                  msg: `  ${target.name} evades the attack!`
+              });
+              return;
+          }
+      }
+
       // Element Multiplier (Target)
       let elementMult = 1.0;
       if (skill.element) {
           elementMult = this._elementMultiplier([skill.element], target.elements);
       }
 
+      // Row modifiers (Front: +15% deal / +15% taken, Back: -15% deal / -15% taken)
+      const atkRow = this._getRowRole(state, battler);
+      const defRow = this._getRowRole(state, target);
+      const atkRowMult = atkRow === 'front' ? 1.15 : (atkRow === 'back' ? 0.85 : 1.0);
+      const defRowMult = defRow === 'front' ? 1.15 : (defRow === 'back' ? 0.85 : 1.0);
+
+      // DEF mitigation (default DEF is 10 -> 1.0x)
+      const defVal = typeof target.def === 'number' ? target.def : 10;
+      const defMult = 10 / Math.max(1, defVal);
+
+      // Critical Hit (CRI) check once per offensive skill execution against this target
+      let isCritical = false;
+      if (hasOffensive && target !== battler) {
+          const cri = battler.getPassiveValue?.('CRI') || 0;
+          if (cri > 0 && random(this.rng) < cri) {
+              isCritical = true;
+          }
+      }
+      const critMult = isCritical ? 1.5 : 1.0;
+
       skill.effects.forEach((effect) => {
           const context = { boost };
           if (effect.type === 'hp_damage' || effect.type === 'hp_drain') {
-               context.boost = (context.boost || 1) * elementMult;
+               context.boost = (context.boost || 1) * elementMult * atkRowMult * defRowMult * defMult * critMult;
           }
 
           let effectKey = effect.type;
@@ -343,71 +468,199 @@ export class BattleSystem {
 
           const result = EffectSystem.apply(effectKey, effectValue, battler, target, {
               ...context,
+              rng: this.rng,
               progressionSystem: ProgressionSystem
           });
 
           if (result) {
                if (result.type === 'damage') {
-                   result.msg = `  ${target.name} takes ${result.value} damage.`;
+                   if (isCritical) {
+                       result.isCritical = true;
+                       result.msg = `  CRITICAL! ${target.name} takes ${result.value} damage!`;
+                   } else {
+                       result.msg = `  ${target.name} takes ${result.value} damage.`;
+                   }
                } else if (result.type === 'heal') {
                    result.msg = `  ${target.name} heals ${result.value} HP.`;
+               } else if (result.type === 'hp_drain') {
+                   if (isCritical) result.isCritical = true;
+                   result.msg = `  ${battler.name} drains ${result.value} HP from ${target.name}.`;
                } else if (result.type === 'status') {
                     result.msg = `  ${target.name} is afflicted with ${result.status}.`;
                }
                events.push(result);
+
+               if ((result.type === 'damage' || result.type === 'hp_drain') && result.value > 0) {
+                   this._removeWakeOnDamageStates(target, events);
+               }
           }
       });
   }
 
   _executeItem(state, action, events) {
-      const subject = action.subject;
-      const target = action.target;
-      const item = action.item || Registry.getItem(action.itemId);
-
+      const item = action.item || this._getItem(action.itemId);
       if (!item) return;
 
-      if (item.type !== 'equipment' && subject.inventory && Array.isArray(subject.inventory)) {
-            const idx = subject.inventory.findIndex(i => i.id === item.id);
-            if (idx !== -1) subject.inventory.splice(idx, 1);
-      }
-
-      events.push({ type: 'use_item', battler: subject, itemName: item.name, msg: `${subject.name} uses ${item.name} on ${target.name}.` });
-
-      if (item.effects) {
-          item.effects.forEach(effect => {
-               const result = EffectSystem.apply(effect.type, effect.formula || effect.value, item, target, {
-                   progressionSystem: ProgressionSystem
-               });
-               if (result) {
-                    if (result.type === 'heal') result.msg = `  ${target.name} heals ${result.value} HP.`;
-                    events.push(result);
-               }
-          });
-      }
+      const results = useConsumableItem({
+          party: state.participants.party,
+          subject: action.subject,
+          item,
+          target: action.target,
+          rng: this.rng,
+          progressionSystem: ProgressionSystem
+      });
+      events.push(...results);
   }
 
   _elementMultiplier(attackerElements, defenderElements) {
-      let multiplier = 1;
-      if (!attackerElements || !defenderElements) return 1;
+      return calculateElementMultiplier(attackerElements, defenderElements, this._getElements());
+  }
 
-      let advantageFound = false;
-      let disadvantageFound = false;
+  /**
+   * Computes party flee chance including passive bonuses.
+   * @param {Object} party
+   * @returns {number} Clamped probability [0, 1].
+   */
+  static getFleeChance(party) {
+      let baseChance = 0.5;
+      if (party?.members) {
+          party.members.forEach((member) => {
+              baseChance += member.getPassiveValue?.("FLEE_CHANCE_BONUS") || 0;
+          });
+      }
+      return Math.max(0, Math.min(1, baseChance));
+  }
 
-      for (const attackerEl of attackerElements) {
-          if (advantageFound || disadvantageFound) break;
-          for (const defenderEl of defenderElements) {
-               const row = Registry.elements ? Registry.elements[attackerEl] : null;
-               if (row) {
-                   if (row.strong && row.strong.includes(defenderEl)) advantageFound = true;
-                   if (row.weak && row.weak.includes(defenderEl)) disadvantageFound = true;
-               }
+  /**
+   * Applies battle-start passives (e.g., BATTLE_START_DAMAGE) through EffectSystem.
+   * @param {BattleState} state
+   * @returns {Array} Events generated.
+   */
+  applyBattleStartPassives(state) {
+      const events = [];
+      const party = state?.participants?.party;
+      const enemies = state?.participants?.enemies || [];
+      if (!party?.members) return events;
+
+      party.members.forEach((member) => {
+          if (member.hp > 0) {
+              const damage = member.getPassiveValue?.("BATTLE_START_DAMAGE") || 0;
+              if (damage > 0) {
+                  const target = enemies.find((e) => e.hp > 0);
+                  if (target) {
+                      const result = EffectSystem.apply('hp_damage', damage, member, target, { rng: this.rng });
+                      if (result) {
+                          result.battler = member;
+                          result.msg = `[Passive] ${member.name} hits ${target.name} for ${result.value}.`;
+                          events.push(result);
+                      }
+                  }
+              }
           }
+      });
+
+      this._checkBattleEnd(state, events);
+      return events;
+  }
+
+  /**
+   * Resolves a flee attempt inside the engine.
+   * @param {BattleState} state
+   * @returns {{ escaped: boolean, msg: string }}
+   */
+  attemptFlee(state) {
+      const escaped = random(this.rng) < BattleSystem.getFleeChance(state?.participants?.party);
+      if (escaped && state) {
+          state.result = { outcome: 'fled' };
+          return { escaped: true, msg: "[Battle] You successfully fled!" };
+      }
+      return { escaped: false, msg: "You failed to flee!" };
+  }
+
+  /**
+   * Calculates victory gold, XP, and item drops.
+   * @param {BattleState} state
+   * @param {Array} [itemsData]
+   * @returns {{ totalGold: number, totalXp: number, droppedItems: Array }}
+   */
+  calculateRewards(state, itemsData = null) {
+      const enemies = state?.participants?.enemies || [];
+      const party = state?.participants?.party;
+      const items = itemsData || this._getItems();
+
+      let totalGold = enemies.reduce((sum, e) => sum + (e.gold || 0), 0);
+      const totalXp = enemies.reduce((sum, e) => sum + probabilisticRound(e.level * (e.expGrowth * 0.5) + 8, this.rng), 0);
+
+      if (party?.activeMembers) {
+          party.activeMembers.forEach((m) => {
+              if (m.hp > 0) {
+                  const goldBonus = m.getPassiveValue?.("GOLD_DIGGER") || 0;
+                  if (goldBonus > 0) totalGold += goldBonus;
+              }
+          });
       }
 
-      if (advantageFound) multiplier = 1.5;
-      else if (disadvantageFound) multiplier = 0.75;
+      const droppedItems = [];
+      enemies.forEach((e) => {
+          if (e.actorData?.drops) {
+              e.actorData.drops.forEach((drop) => {
+                  if (random(this.rng) < drop.chance) {
+                      const item = items.find(i => i.id === drop.itemId);
+                      if (item) droppedItems.push({ ...item });
+                  }
+              });
+          }
+      });
 
-      return multiplier;
+      return { totalGold, totalXp, droppedItems };
+  }
+
+  /**
+   * Applies victory rewards and post-battle passives to the party.
+   * @param {BattleState} state
+   * @param {{ totalGold: number, totalXp: number, droppedItems: Array }} rewards
+   * @returns {{ levelUps: Array, passiveMessages: string[] }}
+   */
+  claimVictoryRewards(state, rewards) {
+      const party = state?.participants?.party;
+      const { totalGold, totalXp, droppedItems } = rewards;
+      const levelUps = [];
+      const passiveMessages = [];
+
+      if (!party) return { levelUps, passiveMessages };
+
+      const living = (party.activeMembers || []).filter((p) => p.hp > 0);
+      const share = living.length > 0 ? Math.max(1, totalXp / living.length) : 0;
+      living.forEach((m) => {
+          const result = ProgressionSystem.gainXp(m, share, this.rng);
+          if (result.leveledUp) levelUps.push({ member: m, ...result });
+      });
+
+      const reserveShare = Math.max(1, totalXp / 20);
+      (party.reserveMembers || []).forEach((m) => {
+          if (m.hp > 0) ProgressionSystem.gainXp(m, reserveShare, this.rng);
+      });
+
+      party.gold += totalGold;
+      if (Array.isArray(droppedItems)) {
+          droppedItems.forEach((item) => party.inventory.push({ ...item }));
+      }
+
+      (party.members || []).forEach((member) => {
+          if (member.hp > 0) {
+              const heal = member.getPassiveValue?.("POST_BATTLE_HEAL") || 0;
+              if (heal > 0) {
+                  party.members.forEach((m) => {
+                      if (m.hp > 0) {
+                          EffectSystem.apply('hp_heal', heal, member, m, { rng: this.rng });
+                      }
+                  });
+                  passiveMessages.push(`[Passive] ${member.name} heals the party for ${heal} HP.`);
+              }
+          }
+      });
+
+      return { levelUps, passiveMessages };
   }
 
   _checkBattleEnd(state, events) {

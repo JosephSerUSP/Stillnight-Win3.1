@@ -1,5 +1,5 @@
-import { randInt, pickWeighted, random } from "../core/utils.js";
-import { Game_Event } from "../objects/event.js";
+import { randInt, pickWeighted, random, rng } from "../core/utils.js";
+import { createEventRecord } from "../engine/rules/exploration.js";
 import { EncounterRules } from "../engine/rules/encounter_rules.js";
 
 /**
@@ -7,9 +7,10 @@ import { EncounterRules } from "../engine/rules/encounter_rules.js";
  * @description Base class for dungeon generation algorithms.
  */
 export class DungeonGenerator {
-    constructor() {
+    constructor({ rng: rngInstance = rng } = {}) {
         this.MAX_W = 19;
         this.MAX_H = 19;
+        this.rng = rngInstance;
     }
 
     /**
@@ -20,9 +21,10 @@ export class DungeonGenerator {
      * @param {Array} _npcData
      * @param {import("../objects/party.js").Game_Party} _party
      * @param {Array} _actors
+     * @param {{ rng?: import("../core/rng.js").RNG }} [_options]
      * @returns {Object} Floor object.
      */
-    generate(_meta, _index, _eventDefs, _npcData, _party, _actors) {
+    generate(_meta, _index, _eventDefs, _npcData, _party, _actors, _options = {}) {
         throw new Error("generate() must be implemented by subclass");
     }
 
@@ -46,9 +48,11 @@ export class DungeonGenerator {
      * @param {Array} npcData
      * @param {import("../objects/party.js").Game_Party} party
      * @param {Array} actors
-     * @returns {Array} List of Game_Event objects.
+     * @param {import("../core/rng.js").RNG} [rngInstance=this.rng]
+     * @param {Array<Array<string>>|null} [tiles=null]
+     * @returns {Array<Object>} List of plain serializable event records.
      */
-    _populateEvents(meta, eventDefs, floorCells, npcData, party, actors) {
+    _populateEvents(meta, eventDefs, floorCells, npcData, party, actors, rngInstance = this.rng, tiles = null) {
         const events = [];
         const usedSet = new Set();
 
@@ -61,7 +65,26 @@ export class DungeonGenerator {
              // Filter floorCells that are not used
              const candidates = floorCells.filter(([x, y]) => !isUsed(x, y));
              if (candidates.length === 0) return null;
-             return candidates[randInt(0, candidates.length - 1)];
+             return candidates[randInt(0, candidates.length - 1, rngInstance)];
+        };
+
+        // Helper to pick an unused interior wall cell adjacent to at least one floor tile
+        const pickWallCell = () => {
+            if (!tiles) return null;
+            const candidates = [];
+            for (let y = 1; y < this.MAX_H - 1; y++) {
+                for (let x = 1; x < this.MAX_W - 1; x++) {
+                    if (tiles[y][x] !== '#' || isUsed(x, y)) continue;
+                    const adjFloor =
+                        tiles[y - 1][x] === '.' ||
+                        tiles[y + 1][x] === '.' ||
+                        tiles[y][x - 1] === '.' ||
+                        tiles[y][x + 1] === '.';
+                    if (adjFloor) candidates.push([x, y]);
+                }
+            }
+            if (candidates.length === 0) return null;
+            return candidates[randInt(0, candidates.length - 1, rngInstance)];
         };
 
         if (meta.events) {
@@ -70,8 +93,8 @@ export class DungeonGenerator {
                  const def = eventDefs.find(e => e.id === config.id);
                  if (!def) return;
 
-                 const eventData = this._createEventData(def, config, npcData, party, actors, meta.encounters);
-                 events.push(new Game_Event(config.x, config.y, eventData));
+                 const eventData = this._createEventData(def, config, npcData, party, actors, meta.encounters, rngInstance);
+                 events.push(createEventRecord(config.x, config.y, eventData));
                  markUsed(config.x, config.y);
             });
 
@@ -83,15 +106,15 @@ export class DungeonGenerator {
                 let count = 0;
                 if (config.count !== undefined) count = config.count;
                 else if (config.min !== undefined && config.max !== undefined)
-                    count = randInt(config.min, config.max);
-                else if (config.chance !== undefined && random() < config.chance)
+                    count = randInt(config.min, config.max, rngInstance);
+                else if (config.chance !== undefined && random(rngInstance) < config.chance)
                     count = 1;
 
                 for (let i = 0; i < count; i++) {
-                    const pos = pickCell();
+                    const pos = def.placement === 'wall' ? pickWallCell() : pickCell();
                     if (pos) {
-                        const eventData = this._createEventData(def, config, npcData, party, actors, meta.encounters);
-                        events.push(new Game_Event(pos[0], pos[1], eventData));
+                        const eventData = this._createEventData(def, config, npcData, party, actors, meta.encounters, rngInstance);
+                        events.push(createEventRecord(pos[0], pos[1], eventData));
                         markUsed(pos[0], pos[1]);
                     }
                 }
@@ -100,14 +123,14 @@ export class DungeonGenerator {
         return events;
     }
 
-    _createEventData(def, config, npcData, party, actors, floorEncounters) {
+    _createEventData(def, config, npcData, party, actors, floorEncounters, rngInstance = this.rng) {
         const eventData = { ...def, ...config };
 
         // Special handling for NPC dynamic data
-        // Check if npcData exists before accessing length
-        if (def.type === "npc" && npcData && npcData.length > 0 && !config.id.startsWith('npc_')) {
+        const npcList = Array.isArray(npcData) ? npcData : Object.values(npcData || {});
+        if (def.type === "npc" && npcList.length > 0 && !config.id.startsWith('npc_')) {
              // Only random NPCs if it's a generic 'npc' type, not specific 'npc_alicia'
-            const npcDef = npcData[randInt(0, npcData.length - 1)];
+            const npcDef = npcList[randInt(0, npcList.length - 1, rngInstance)];
             eventData.symbol = npcDef.char || "N";
             eventData.scripts = {
                 onInteract: [{ type: "NPC_DIALOGUE", id: npcDef.id }]
@@ -121,12 +144,12 @@ export class DungeonGenerator {
         if (def.type === 'enemy' || config.id === 'enemy' || def.id === 'enemy') {
             const encounters = config.encounters ?? floorEncounters;
             if (config.encounters || (!eventData.encounterData && encounters)) {
-                eventData.encounterData = pickWeighted(encounters);
+                eventData.encounterData = pickWeighted(encounters, rngInstance);
             }
 
             // 2. Initiative Check (Sneak Attack)
             if (party && !eventData.isSneakAttack) {
-                const initResult = EncounterRules.determineInitiative(party, eventData, actors);
+                const initResult = EncounterRules.determineInitiative(party, eventData, actors, rngInstance);
                 Object.assign(eventData, initResult);
             }
         }
@@ -134,7 +157,7 @@ export class DungeonGenerator {
         return eventData;
     }
 
-    _addStairsUp(floor, eventDefs) {
+    _addStairsUp(floor, eventDefs, rngInstance = this.rng) {
         // Find valid neighbor
         const dirs = [
             [0, 1], [0, -1], [1, 0], [-1, 0]
@@ -142,7 +165,7 @@ export class DungeonGenerator {
 
         // Shuffle dirs to avoid bias
         for (let i = dirs.length - 1; i > 0; i--) {
-            const j = randInt(0, i);
+            const j = randInt(0, i, rngInstance);
             [dirs[i], dirs[j]] = [dirs[j], dirs[i]];
         }
 
@@ -172,7 +195,7 @@ export class DungeonGenerator {
             }
 
             const eventData = { ...def, x: tx, y: ty };
-            floor.events.push(new Game_Event(tx, ty, eventData));
+            floor.events.push(createEventRecord(tx, ty, eventData));
             placed = true;
             break;
         }
@@ -191,12 +214,13 @@ export class DungeonGenerator {
  * @description Generates maps using a random walk algorithm.
  */
 export class RandomWalkGenerator extends DungeonGenerator {
-    generate(meta, index, eventDefs, npcData, party, actors) {
+    generate(meta, index, eventDefs, npcData, party, actors, options = {}) {
+        const r = options.rng || this.rng;
         const tiles = this._initTiles();
         const visited = this._initVisited();
 
-        const innerW = randInt(7, 11);
-        const innerH = randInt(7, 11);
+        const innerW = randInt(7, 11, r);
+        const innerH = randInt(7, 11, r);
         const offsetX = Math.floor((this.MAX_W - innerW) / 2);
         const offsetY = Math.floor((this.MAX_H - innerH) / 2);
 
@@ -215,7 +239,7 @@ export class RandomWalkGenerator extends DungeonGenerator {
         ];
 
         for (let i = 0; i < steps; i++) {
-            const [dx, dy] = dirs[randInt(0, dirs.length - 1)];
+            const [dx, dy] = dirs[randInt(0, dirs.length - 1, r)];
             const nx = x + dx;
             const ny = y + dy;
             if (
@@ -237,14 +261,16 @@ export class RandomWalkGenerator extends DungeonGenerator {
         if (floorCells.length < 10) {
             for (let iy = offsetY + 1; iy < offsetY + innerH - 1; iy++) {
                 for (let ix = offsetX + 1; ix < offsetX + innerW - 1; ix++) {
-                    tiles[iy][ix] = ".";
-                    floorCells.push([ix, iy]);
+                    if (tiles[iy][ix] === "#") {
+                        tiles[iy][ix] = ".";
+                        floorCells.push([ix, iy]);
+                    }
                 }
             }
         }
 
         const startPos = floorCells[floorCells.length - 1];
-        const events = this._populateEvents(meta, eventDefs, floorCells.filter(c => c[0] !== startPos[0] || c[1] !== startPos[1]), npcData, party, actors);
+        const events = this._populateEvents(meta, eventDefs, floorCells.filter(c => c[0] !== startPos[0] || c[1] !== startPos[1]), npcData, party, actors, r, tiles);
 
         const floor = {
             id: "F" + (index + 1),
@@ -266,7 +292,7 @@ export class RandomWalkGenerator extends DungeonGenerator {
         };
 
         if (index > 0) {
-            this._addStairsUp(floor, eventDefs);
+            this._addStairsUp(floor, eventDefs, r);
         }
 
         return floor;
@@ -274,7 +300,8 @@ export class RandomWalkGenerator extends DungeonGenerator {
 }
 
 export class FixedLayoutGenerator extends DungeonGenerator {
-    generate(meta, index, eventDefs, npcData, party, actors) {
+    generate(meta, index, eventDefs, npcData, party, actors, options = {}) {
+        const r = options.rng || this.rng;
         const tiles = this._initTiles();
         const visited = this._initVisited();
         const floorCells = [];
@@ -307,7 +334,7 @@ export class FixedLayoutGenerator extends DungeonGenerator {
 
         // Exclude start pos from random spawns
         const spawnCells = floorCells.filter(c => c[0] !== startX || c[1] !== startY);
-        const events = this._populateEvents(meta, eventDefs, spawnCells, npcData, party, actors);
+        const events = this._populateEvents(meta, eventDefs, spawnCells, npcData, party, actors, r, tiles);
 
         const floor = {
             id: "F" + (index + 1),
@@ -329,7 +356,7 @@ export class FixedLayoutGenerator extends DungeonGenerator {
         };
 
         if (index > 0) {
-            this._addStairsUp(floor, eventDefs);
+            this._addStairsUp(floor, eventDefs, r);
         }
 
         return floor;

@@ -56,6 +56,7 @@ export class ContentLoader {
     for (const [key, src] of Object.entries(dataSources)) {
       try {
         const response = await fetch(src);
+        if (!response.ok) throw new Error(`HTTP ${response.status} loading ${src}`);
         this[key] = await response.json();
       } catch (error) {
         console.error(`Failed to load ${src}:`, error);
@@ -71,10 +72,16 @@ export class ContentLoader {
 
     try {
       const response = await fetch("data/graphs/index.json");
+      if (!response.ok) throw new Error(`HTTP ${response.status} loading data/graphs/index.json`);
       const graphList = await response.json();
       for (const graphId of graphList) {
-        const gRes = await fetch(`data/graphs/${graphId}.json`);
-        this.graphs[graphId] = await gRes.json();
+        try {
+          const gRes = await fetch(`data/graphs/${graphId}.json`);
+          if (!gRes.ok) throw new Error(`HTTP ${gRes.status} loading graph ${graphId}`);
+          this.graphs[graphId] = await gRes.json();
+        } catch (graphError) {
+          console.warn(`Failed to load graph '${graphId}':`, graphError);
+        }
       }
     } catch (error) {
       console.warn("Failed to load graphs:", error);

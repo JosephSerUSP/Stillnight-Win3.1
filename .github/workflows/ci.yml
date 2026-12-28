@@ -40,8 +40,20 @@ jobs:
       - name: Verify the Warden, run endings and chronicle
         run: node --test tests/finale.node.js
 
+      - name: Verify engine, security, and continuation regressions
+        run: node --test tests/improvements.node.js
+
+      - name: Verify authored content integrity
+        run: node --test tests/content_integrity.node.js
+
       - name: Verify battle selectors
         run: node tests/test_battle_selector.js
+
+      - name: Verify encounter adapter, graph system, and serializer
+        run: |
+          node tests/test_encounter_adapter.js
+          node tests/test_graph_system.js
+          node tests/test_serialization.js
 
   browser:
     name: Playwright browser regression suite

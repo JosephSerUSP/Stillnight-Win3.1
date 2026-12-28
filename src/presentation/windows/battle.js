@@ -1,5 +1,6 @@
 import { Window_Base } from "./base.js";
-import { createToggleSwitch, createBattleUnitSlot, formatHpGaugeText } from "./utils.js";
+import { createToggleSwitch, createBattleUnitSlot } from "./utils.js";
+import { BattleAnimator } from "./battle_animator.js";
 import { getPrimaryElements, elementToAscii } from "../../core/utils.js";
 import { UI } from "./builder.js";
 
@@ -12,10 +13,11 @@ const GAUGE_LENGTH_SUMMONER = 40;
 export class Window_Battle extends Window_Base {
   constructor() {
     // Increased size to 600x480 to fit the summoner and new layout
-    super('center', 'center', 600, 480, { title: "Battle – Stillnight" });
+    super('center', 'center', 600, 520, { title: "Battle – Stillnight" });
 
-    // Store for context lookups
+    // Store for context lookups and presentation-only visibility (never mutate domain battlers)
     this.screenData = null;
+    this.battleAnimator = new BattleAnimator(this);
 
     // 1. Content: Terminal with Viewport and Log
     const contentStructure = {
@@ -50,9 +52,10 @@ export class Window_Battle extends Window_Base {
             style: {
                 gap: '4px',
                 padding: '4px',
-                justifyContent: 'center',
+                justifyContent: 'flex-start',
                 alignItems: 'center',
-                width: '100%'
+                flex: '1',
+                minWidth: '0'
             }
         },
         children: [
@@ -71,9 +74,24 @@ export class Window_Battle extends Window_Base {
                     label: 'Item',
                     onClick: () => { if (this.handlers.onItem) this.handlers.onItem(); }
                 }
+            },
+            {
+                type: 'button',
+                props: {
+                    className: 'win-btn',
+                    label: 'Orders',
+                    onClick: () => { if (this.handlers.onOrder) this.handlers.onOrder(); }
+                }
             }
         ]
     };
+
+    // Toggleable Commander Orders bar above the footer
+    this.ordersBarEl = document.createElement('div');
+    this.ordersBarEl.id = 'commander-orders-bar';
+    this.ordersBarEl.className = 'commander-orders-bar';
+    this.ordersBarEl.hidden = true;
+    this.footer.parentElement.insertBefore(this.ordersBarEl, this.footer);
 
     // Build detached and insert
     const actionRow = UI.build(null, actionRowStructure);
@@ -81,6 +99,7 @@ export class Window_Battle extends Window_Base {
 
     this.btnFormation = actionRow.children[0];
     this.btnItem = actionRow.children[1];
+    this.btnOrder = actionRow.children[2];
 
     // Auto Toggle
     // The helper createToggleSwitch returns a label containing a checkbox.
@@ -100,15 +119,51 @@ export class Window_Battle extends Window_Base {
     this.handlers = {};
   }
 
+  get _hiddenBattlers() { return this.battleAnimator._hiddenBattlers; }
+  get speedScale() { return this.battleAnimator.speedScale; }
+  set speedScale(val) { this.battleAnimator.setSpeedScale(val); }
+
   setHandlers(handlers) {
       this.handlers = { ...this.handlers, ...handlers };
+  }
+
+  setSpeedScale(scale) {
+      this.battleAnimator.setSpeedScale(scale);
   }
 
   updateAutoButton(isAuto) {
       this.autoCheckbox.checked = isAuto;
   }
 
+  showCommanderOrders(orders, currentMp, onSelect) {
+      this.ordersBarEl.innerHTML = '';
+      for (const order of orders || []) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'win-btn';
+          btn.dataset.orderId = order.id;
+          btn.textContent = `${order.name} (${order.mpCost} MP)`;
+          btn.title = order.description || '';
+          btn.disabled = (currentMp ?? 0) < order.mpCost;
+          btn.addEventListener('click', () => {
+              if (!btn.disabled && onSelect) onSelect(order.id);
+          });
+          this.ordersBarEl.appendChild(btn);
+      }
+      this.ordersBarEl.hidden = false;
+  }
+
+  hideCommanderOrders() {
+      if (!this.ordersBarEl) return;
+      this.ordersBarEl.hidden = true;
+      this.ordersBarEl.innerHTML = '';
+  }
+
   onUserClose() {
+      if (this.ordersBarEl && !this.ordersBarEl.hidden) {
+          this.hideCommanderOrders();
+          return;
+      }
       this.animator.shake(this.element);
   }
 
@@ -159,7 +214,8 @@ export class Window_Battle extends Window_Base {
     enemies.forEach((e) => {
         const primaryElements = getPrimaryElements(e.elements);
         const elementAscii = primaryElements.map(el => elementToAscii(el)).join('');
-        this.appendLog(` - ${e.name} (${e.role}, ${elementAscii})`);
+        const suffix = elementAscii ? `${e.role}, ${elementAscii}` : e.role;
+        this.appendLog(` - ${e.name} (${suffix})`);
     });
   }
 
@@ -167,18 +223,30 @@ export class Window_Battle extends Window_Base {
     this.screenData = screenData;
     this.viewportEl.innerHTML = "";
 
+    const round = screenData.round || 1;
+    let headerSuffix = "";
+    if (screenData.isBossBattle) headerSuffix = " [BOSS]";
+    else if (screenData.isPlayerFirstStrike) headerSuffix = " [FIRST STRIKE]";
+    else if (screenData.isSneakAttack) headerSuffix = " [SNEAK ATTACK]";
+
     UI.build(this.viewportEl, {
           type: 'label',
           props: {
-              text: "== BATTLE ==",
+              text: `== BATTLE · ROUND ${round} ==${headerSuffix}`,
               style: { display: 'block', textAlign: 'center', padding: '5px 0' }
           }
     });
 
+    if (typeof screenData.fleeChance === 'number' && this.btnFlee) {
+        const pct = Math.round(screenData.fleeChance * 100);
+        this.btnFlee.textContent = `Flee (${pct}%)`;
+        this.btnFlee.title = `Escape chance: ${pct}%`;
+    }
+
     const { enemies, party, summoner } = screenData;
 
     const render = (b, idx, type) => {
-        if (!b) return;
+        if (!b || (b.source && this._hiddenBattlers.has(b.source))) return;
 
         const isEnemy = type === 'enemy';
         const isSummoner = type === 'summoner';
@@ -187,27 +255,27 @@ export class Window_Battle extends Window_Base {
         let battlerId = '';
         let showMp = false;
         let gaugeLength = GAUGE_LENGTH_STANDARD;
-        let battlerH = 48;
-        let battlerW = 256;
+        const rowStride = 56;
+        const battlerW = 256;
 
-        // Default positioning logic
+        // Default positioning logic (compact 3-row spacing keeps Commander visible)
         left = battlerW / 8 + (idx % 2) * battlerW;
-        top = battlerH + Math.floor(idx / 2) * battlerH;
+        top = 28 + Math.floor(idx / 2) * rowStride;
 
         if (isEnemy) {
             battlerId = `battler-enemy-${idx}`;
         } else if (isSummoner) {
             // Summoner (3rd row) - Fixed to center
-            top = battlerH * 7;
+            top = 266;
             left = 0;
             width = "100%";
             textAlign = "center";
-            battlerId = `battler-summoner`; 
+            battlerId = `battler-summoner`;
             showMp = true;
             gaugeLength = GAUGE_LENGTH_SUMMONER;
         } else {
             // Party members
-            top += battlerH * 2;
+            top = 148 + Math.floor(idx / 2) * rowStride;
             battlerId = `battler-party-${idx}`;
         }
 
@@ -272,323 +340,24 @@ export class Window_Battle extends Window_Base {
       return null;
   }
 
-  /**
-   * Animates the HP gauge of a battler.
-   */
   animateBattleHpGauge(battler, startHp, endHp) {
-    return new Promise((resolve) => {
-      const duration = 500;
-      const interval = 30;
-      let elapsed = 0;
-
-      const ctx = this._getBattlerContext(battler);
-
-      const interpolator = () => {
-        elapsed += interval;
-        const progress = Math.min(elapsed / duration, 1);
-        const currentHp = Math.round(startHp + (endHp - startHp) * progress);
-
-        if (ctx) {
-            const hpEl = this.getHpElement(ctx.index, ctx.isEnemy);
-            if (hpEl) {
-                const gaugeLength = ctx.isSummoner ? GAUGE_LENGTH_SUMMONER : GAUGE_LENGTH_STANDARD;
-                hpEl.textContent = formatHpGaugeText(currentHp, battler.maxHp, gaugeLength);
-            }
-        }
-
-        if (progress < 1) {
-          setTimeout(interpolator, interval);
-        } else {
-          resolve();
-        }
-      };
-
-      interpolator();
-    });
+      return this.battleAnimator.animateBattleHpGauge(battler, startHp, endHp);
   }
 
-  /**
-   * Applies a visual animation class to a battler's DOM element.
-   */
   animateBattler(battler, animationType) {
-    const ctx = this._getBattlerContext(battler);
-    if (!ctx) return;
-
-    const battlerElement = this.getBattlerElement(ctx.index, ctx.isEnemy);
-
-    if (battlerElement) {
-      let animationClass = '';
-      let duration = 0;
-
-      switch (animationType) {
-        case 'flash':
-          animationClass = 'blink';
-          duration = 200;
-          break;
-        case 'shake':
-          animationClass = 'shake';
-          duration = 500;
-          break;
-        default:
-          return;
-      }
-
-      battlerElement.classList.add(animationClass);
-      setTimeout(() => {
-        battlerElement.classList.remove(animationClass);
-      }, duration);
-    }
+      return this.battleAnimator.animateBattler(battler, animationType);
   }
 
-  /**
-   * Animates the battler's name (e.g. text scramble effect).
-   */
   animateBattlerName(battler) {
-    return new Promise((resolve) => {
-      const originalName = battler.name;
-      let frame = 0;
-      const maxFrames = 15;
-      const interval = 50;
-
-      const ctx = this._getBattlerContext(battler);
-      const battlerEl = ctx ? this.getBattlerElement(ctx.index, ctx.isEnemy) : null;
-
-      let targetEl = null;
-      if (battlerEl) {
-          const nameContainer = battlerEl.querySelector('.battler-name-label');
-          if (nameContainer) {
-              const spans = nameContainer.querySelectorAll('span');
-              targetEl = Array.from(spans).find(s => s.textContent === originalName);
-          }
-      }
-
-      const animator = () => {
-        if (frame >= maxFrames) {
-          battler.name = originalName;
-          if (targetEl) targetEl.textContent = originalName;
-          resolve();
-          return;
-        }
-
-        let newName = "";
-        for (let i = 0; i < originalName.length; i++) {
-          const char = originalName[i];
-          if (i === frame % originalName.length) {
-            newName += char === char.toUpperCase() ? char.toLowerCase() : char.toUpperCase();
-          } else {
-            newName += char;
-          }
-        }
-
-        if (targetEl) {
-            targetEl.textContent = newName;
-        } else {
-            battler.name = newName;
-        }
-
-        frame++;
-        setTimeout(animator, interval);
-      };
-
-      animator();
-    });
+      return this.battleAnimator.animateBattlerName(battler);
   }
 
-  /**
-   * Plays a data-driven animation on a target.
-   */
   playAnimation(target, animationId, dataManager) {
-       return new Promise((resolve) => {
-           if (!dataManager.animations || !dataManager.animations[animationId]) {
-               resolve();
-               return;
-           }
-
-           const anim = dataManager.animations[animationId];
-           const ctx = this._getBattlerContext(target);
-           if (!ctx) { resolve(); return; }
-
-           const battlerElement = this.getBattlerElement(ctx.index, ctx.isEnemy);
-           if (!battlerElement) { resolve(); return; }
-
-           let targetEl = battlerElement;
-           let preserveBrackets = false;
-           if (anim.targetPart === "hp_gauge") {
-                targetEl = this.getHpElement(ctx.index, ctx.isEnemy);
-                if (targetEl) preserveBrackets = true;
-                else targetEl = battlerElement; // fallback
-           }
-
-           if (anim.type === "death_sequence") {
-               const hpEl = this.getHpElement(ctx.index, ctx.isEnemy);
-               const delay = (ms) => new Promise((res) => setTimeout(res, ms));
-
-               const collapse = async () => {
-                   if (hpEl) {
-                       for (let i = 15; i >= 0; i--) {
-                           hpEl.textContent = `[${" ".repeat(i)}]`;
-                           await delay(30);
-                       }
-                   }
-                   if (battlerElement) {
-                       this.animateBattler(target, 'flash');
-                       await delay(200);
-                       target.hidden = true;
-                   }
-                   resolve();
-               };
-               collapse();
-               return;
-           }
-
-           if (anim.type === "text_flow" || anim.type === "text_flow_liquid") {
-               const originalText = targetEl.textContent;
-               const duration = anim.duration || 1000;
-               const interval = anim.interval || 50;
-               const sequence = anim.sequence || "*";
-               const color = anim.color || "";
-
-               if (color) targetEl.style.color = color;
-
-               let animationContainer = targetEl;
-               let contentLen = originalText.length;
-
-               if (preserveBrackets && originalText.startsWith("[") && originalText.endsWith("]")) {
-                   contentLen = originalText.length - 2;
-                   const innerContent = originalText.substring(1, originalText.length - 1);
-
-                   const measureSpan = document.createElement("span");
-                   measureSpan.style.visibility = "hidden";
-                   measureSpan.style.position = "absolute";
-                   measureSpan.style.whiteSpace = "pre";
-                   measureSpan.textContent = innerContent;
-                   targetEl.appendChild(measureSpan);
-                   const width = measureSpan.getBoundingClientRect().width;
-                   targetEl.removeChild(measureSpan);
-
-                   targetEl.innerHTML = "";
-                   targetEl.appendChild(document.createTextNode("["));
-                   animationContainer = document.createElement("span");
-                   animationContainer.style.display = "inline-block";
-                   animationContainer.style.width = `${width}px`;
-                   animationContainer.style.whiteSpace = "pre";
-                   animationContainer.style.overflow = "hidden";
-                   animationContainer.style.verticalAlign = "bottom";
-                   animationContainer.style.textAlign = "center";
-                   targetEl.appendChild(animationContainer);
-                   targetEl.appendChild(document.createTextNode("]"));
-               }
-
-               let startTime = Date.now();
-
-               const animator = () => {
-                   const now = Date.now();
-                   const elapsed = now - startTime;
-                   if (elapsed >= duration) {
-                       targetEl.textContent = originalText;
-                       targetEl.style.color = "";
-                       resolve();
-                       return;
-                   }
-
-                   let frameContent = "";
-
-                   if (anim.type === "text_flow_liquid") {
-                       for (let i = 0; i < contentLen; i++) {
-                           const timeFactor = elapsed / 100;
-                           const wave = Math.sin(i * 0.5 + timeFactor);
-                           const index = Math.floor(i + timeFactor * 2 + wave * 2) % sequence.length;
-                           const safeIndex = (index + sequence.length * 100) % sequence.length;
-                           frameContent += sequence[safeIndex];
-                       }
-                   } else {
-                       const offset = Math.floor(elapsed / interval);
-                       let s = "";
-                       while (s.length < contentLen + sequence.length) s += sequence;
-                       const startIdx = (sequence.length - (offset % sequence.length)) % sequence.length;
-                       frameContent = s.substring(startIdx, startIdx + contentLen);
-                   }
-
-                   animationContainer.textContent = frameContent;
-
-                   setTimeout(animator, interval);
-               };
-               animator();
-
-           } else {
-               resolve();
-           }
-       });
+      return this.battleAnimator.playAnimation(target, animationId, dataManager);
   }
 
-  /**
-   * Animates the consumption of the action preview text.
-   */
   animateActionConsumption(battler) {
-    return new Promise((resolve) => {
-      const ctx = this._getBattlerContext(battler);
-      if (!ctx) {
-        resolve();
-        return;
-      }
-
-      const battlerElement = this.getBattlerElement(ctx.index, ctx.isEnemy);
-      if (!battlerElement) {
-        resolve();
-        return;
-      }
-
-      const previewContainer = battlerElement.querySelector('.action-preview-container');
-      const actionNameSpan = battlerElement.querySelector('.action-name-arrow');
-      const targetLabel = battlerElement.querySelector('.action-preview-target');
-
-      if (!previewContainer || !actionNameSpan) {
-        resolve();
-        return;
-      }
-
-      const originalName = actionNameSpan.dataset.actionName || "";
-      if (!originalName) {
-        previewContainer.style.visibility = 'hidden';
-        resolve();
-        return;
-      }
-
-      let currentName = originalName;
-      const interval = 50;
-      const originalLength = originalName.length;
-
-      const step = () => {
-        if (currentName.length > 0) {
-          // Remove from END (slice(0, -1))
-          // Pad START with spaces to simulate moving right into arrow
-          currentName = currentName.slice(0, -1);
-
-          // E.g. "Firaga" -> " Firag" -> "  Fira"
-          const displayString = currentName.padStart(originalLength, ' ');
-          actionNameSpan.textContent = `${displayString} --> `;
-
-          setTimeout(step, interval);
-        } else {
-          if (targetLabel) {
-             targetLabel.classList.add('blink');
-             setTimeout(() => {
-                 targetLabel.classList.remove('blink');
-                 finalize();
-             }, 200);
-          } else {
-             finalize();
-          }
-        }
-      };
-
-      const finalize = () => {
-          previewContainer.style.visibility = 'hidden';
-          resolve();
-      };
-
-      step();
-    });
+      return this.battleAnimator.animateActionConsumption(battler);
   }
 }
 

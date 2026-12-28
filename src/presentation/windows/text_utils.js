@@ -19,12 +19,15 @@ export function generateTraitDescription(trait) {
  * Generates a human-readable description for an item effect.
  * @param {string} key - The effect key (e.g., 'hp', 'recruit_egg').
  * @param {any} value - The effect value.
- * @param {import("../managers/index.js").DataManager} [dataManager] - Optional data manager for lookups.
+ * @param {Object} [_dataManager] - Optional content loader for lookups.
  * @returns {string} The description.
  */
 export function generateEffectDescription(key, value, _dataManager) {
     switch (key) {
-        case 'hp': return `Restores ${value} HP`;
+        case 'hp':
+        case 'hp_heal': return `Restores ${value} HP`;
+        case 'mp_heal': return `Restores ${value} MP`;
+        case 'remove_status': return `Cures ${value}`;
         case 'maxHp': return `Max HP +${value}`;
         case 'xp': return `Grants ${value} XP`;
         case 'recruit_egg': return `Recruits a monster`;

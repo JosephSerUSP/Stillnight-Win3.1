@@ -15,7 +15,7 @@ export class Window_Formation extends Window_Base {
 
     const label = document.createElement('div');
     label.className = 'formation-label';
-    label.textContent = 'Click a member to select, then another to swap. Active party is the first 4.';
+    label.textContent = 'Click two slots to swap. Active: slots 1–4. Front (Fr): +15% DMG dealt & taken · Back (Bk): -15% DMG dealt & taken.';
     formationBody.appendChild(label);
 
     this.gridEl = document.createElement('div');
@@ -48,10 +48,8 @@ export class Window_Formation extends Window_Base {
     this.btnCancel = this.addButton("Cancel", () => this.onUserClose());
 
     this.selectedSlotIndex = null;
-    this.party = null;
     this.onChange = null;
     this.onSwapAttempt = null;
-    this.context = null;
   }
 
   refresh(partyView, onChange, onSwapAttempt = null) {

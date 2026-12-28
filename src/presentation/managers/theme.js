@@ -1,3 +1,5 @@
+import { SettingsAdapter } from "../../adapters/settings_adapter.js";
+
 /**
  * @class ThemeManager
  * @description Manages the application of visual themes using CSS variables.
@@ -29,7 +31,9 @@ export class ThemeManager {
       return;
     }
     this._themes = themes;
-    this.applyTheme(this._currentThemeId);
+    const saved = SettingsAdapter.theme;
+    const initial = this._themes.some(t => t.id === saved) ? saved : this._currentThemeId;
+    this.applyTheme(initial, { persist: false });
   }
 
   /**
@@ -37,7 +41,7 @@ export class ThemeManager {
    * @method applyTheme
    * @param {string} themeId - The ID of the theme to apply.
    */
-  static applyTheme(themeId) {
+  static applyTheme(themeId, { persist = true } = {}) {
     const targetTheme = this._themes.find(t => t.id === themeId);
     if (!targetTheme) {
       console.warn(`ThemeManager: Theme '${themeId}' not found.`);
@@ -48,10 +52,22 @@ export class ThemeManager {
     const colors = defaultTheme ? { ...defaultTheme.colors, ...targetTheme.colors } : targetTheme.colors;
 
     this._currentThemeId = themeId;
+    if (persist) {
+      SettingsAdapter.setTheme(themeId);
+    }
     const root = document.documentElement;
 
     for (const [key, value] of Object.entries(colors)) {
       root.style.setProperty(`--${key}`, value);
+    }
+    if (!colors['input-bg'] && colors['content-bg']) {
+      root.style.setProperty('--input-bg', colors['content-bg']);
+    }
+    if (!colors['text-dim'] && colors['window-text']) {
+      root.style.setProperty('--text-dim', colors['text-functional'] || colors['window-text']);
+    }
+    if (!colors['text-muted'] && colors['window-text']) {
+      root.style.setProperty('--text-muted', colors['text-functional'] || colors['window-text']);
     }
   }
 

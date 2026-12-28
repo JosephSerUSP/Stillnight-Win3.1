@@ -1,4 +1,4 @@
-import { getIconStyle, elementToIconId, getPrimaryElements } from "../../core/utils.js";
+import { getIconStyle, elementToIconId, getPrimaryElements, escapeHtml } from "../../core/utils.js";
 import { generateEffectDescription, generateTraitDescription } from "./text_utils.js";
 import { tooltip } from "../../core/tooltip.js";
 
@@ -293,10 +293,14 @@ export function Component_Image(parent, props = {}) {
 export function makeDraggable(element, handle) {
     let dragStart = null;
     const onDrag = (e) => {
-        if (dragStart) {
-            element.style.left = `${e.clientX - dragStart.x}px`;
-            element.style.top = `${e.clientY - dragStart.y}px`;
-        }
+        if (!dragStart) return;
+        const parent = element.offsetParent;
+        const maxLeft = parent ? Math.max(0, parent.clientWidth - Math.min(element.offsetWidth, 80)) : window.innerWidth - 80;
+        const maxTop = parent ? Math.max(0, parent.clientHeight - 32) : window.innerHeight - 32;
+        const nextLeft = Math.min(maxLeft, Math.max(0, e.clientX - dragStart.x));
+        const nextTop = Math.min(maxTop, Math.max(0, e.clientY - dragStart.y));
+        element.style.left = `${nextLeft}px`;
+        element.style.top = `${nextTop}px`;
     };
     const onDragEnd = () => {
         dragStart = null;
@@ -360,32 +364,41 @@ export function Component_InteractiveLabel(parent, props = {}) {
 
     // Tooltip Logic
     if (props.showTooltip !== false) {
-        let text = props.tooltipText || data.description || "";
+        let text = props.tooltipText !== undefined ? props.tooltipText : escapeHtml(data.description || "");
 
         if (!props.tooltipText) {
              let functionalText = "";
 
              // Traits (Equipment, Passives, States)
              if (data.traits && Array.isArray(data.traits)) {
-                 const traitDescs = data.traits.map(t => generateTraitDescription(t)).filter(Boolean);
+                 const traitDescs = data.traits.map(t => generateTraitDescription(t)).filter(Boolean).map(escapeHtml);
                  if (traitDescs.length > 0) {
                      functionalText += traitDescs.join("<br/>");
                  }
              }
 
-             // Effects (Consumables)
-            if (data.effects && typeof data.effects === 'object' && !Array.isArray(data.effects)) {
-                  const effectDescs = Object.entries(data.effects).map(([k, v]) => generateEffectDescription(k, v)).filter(Boolean);
-                  if (effectDescs.length > 0) {
-                      if (functionalText) functionalText += "<br/>";
-                      functionalText += effectDescs.join("<br/>");
-                  }
+             // Effects (Consumables — supports both array definitions from items.json and legacy objects)
+             if (Array.isArray(data.effects)) {
+                 const effectDescs = data.effects
+                     .map(e => generateEffectDescription(e.type, e.formula ?? e.value))
+                     .filter(Boolean)
+                     .map(escapeHtml);
+                 if (effectDescs.length > 0) {
+                     if (functionalText) functionalText += "<br/>";
+                     functionalText += effectDescs.join("<br/>");
+                 }
+             } else if (data.effects && typeof data.effects === 'object') {
+                 const effectDescs = Object.entries(data.effects).map(([k, v]) => generateEffectDescription(k, v)).filter(Boolean).map(escapeHtml);
+                 if (effectDescs.length > 0) {
+                     if (functionalText) functionalText += "<br/>";
+                     functionalText += effectDescs.join("<br/>");
+                 }
              }
 
              // Legacy/Manual 'effect' string (e.g. for Passives if they still use it)
              if (data.effect && typeof data.effect === 'string') {
                   if (functionalText) functionalText += "<br/>";
-                  functionalText += data.effect;
+                  functionalText += escapeHtml(data.effect);
              }
 
              // Append to main text

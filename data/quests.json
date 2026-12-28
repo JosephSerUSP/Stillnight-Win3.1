@@ -57,7 +57,10 @@
     ],
     "rewards": {
       "gold": 50,
-      "xp": 100
+      "xp": 100,
+      "items": [
+        { "id": "guild_pass", "qty": 1 }
+      ]
     }
   },
   "shattered_blade_recovery": {
@@ -78,6 +81,30 @@
     "rewards": {
       "gold": 250,
       "xp": 500
+    }
+  },
+  "yukio_obsidian_contract": {
+    "name": "The Obsidian Edge",
+    "giver": "Yukio",
+    "portrait": "NPC_Yukio",
+    "summary": "Bring Yukio an Obsidian Shard from the lower choir.",
+    "description": "Yukio wants a sliver of volcanic obsidian to sharpen his summons' wards. He promises fair coin and a wind-blessed charm for swift delivery.",
+    "objectives": [
+      "Find an Obsidian Shard on Floor 3 (or from Flauros).",
+      "Deliver the shard to Yukio."
+    ],
+    "requirements": {
+      "items": [
+        { "id": "obsidian_shard", "qty": 1, "consume": true }
+      ]
+    },
+    "rewards": {
+      "gold": 120,
+      "xp": 150,
+      "items": [
+        { "id": "wind_charm", "qty": 1 }
+      ],
+      "flags": ["yukio_contract_done"]
     }
   }
 }

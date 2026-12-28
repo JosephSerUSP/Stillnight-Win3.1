@@ -12,5 +12,8 @@ export class BattleState {
     this.tileX = 0;
     this.tileY = 0;
     this.isSneakAttack = false;
+    this.isPlayerFirstStrike = false;
+    this.actionTakenThisTurn = false;
+    this.isBossBattle = false;
   }
 }

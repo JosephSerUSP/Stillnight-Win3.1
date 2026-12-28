@@ -66,7 +66,7 @@
           ]
       }
     ],
-    "treasures": ["potion", "antidote"],
+    "treasures": ["hp_tonic", "ale_mug", "silver_blade"],
     "encounters": [
       { "id": "pixie", "weight": 5 },
       { "id": "skeleton", "weight": 5 },
@@ -89,9 +89,10 @@
       { "id": "npc_dungeon_merchant", "chance": 0.5 },
       { "id": "recruit", "chance": 0.6 },
       { "id": "trap", "min": 1, "max": 2 },
-      { "id": "treasure", "chance": 0.5 }
+      { "id": "treasure", "chance": 0.5 },
+      { "id": "breakable_wall_cache", "count": 1 }
     ],
-    "treasures": ["hi_potion", "iron_sword", "glittering_teardrop"],
+    "treasures": ["hp_tonic", "sigil_ink", "glittering_teardrop"],
     "encounters": [
       { "id": "skeleton", "weight": 8 },
       { "id": "imp", "weight": 5 },
@@ -111,8 +112,11 @@
       { "id": "recovery", "chance": 0.3 },
       { "id": "enemy", "min": 4, "max": 6 },
       { "id": "shrine", "chance": 0.5 },
-      { "id": "recruit", "chance": 0.7 }
+      { "id": "recruit", "chance": 0.7 },
+      { "id": "treasure", "count": 1 },
+      { "id": "npc_yukio", "count": 1 }
     ],
+    "treasures": ["obsidian_shard", "hp_tonic"],
     "encounters": [
       { "id": "golem", "weight": 6 },
       { "id": "demon", "weight": 4 },
@@ -133,6 +137,7 @@
       { "id": "shrine", "chance": 0.5 },
       { "id": "npc_dungeon_merchant", "chance": 0.5 },
       { "id": "recruit", "chance": 0.5 },
+      { "id": "treasure", "count": 1 },
       { "id": "npc_daphne", "count": 1 }
     ],
     "treasures": ["shattered_blade"],
@@ -154,7 +159,8 @@
       { "id": "recovery", "chance": 0.2 },
       { "id": "enemy", "min": 5, "max": 8 },
       { "id": "shrine", "chance": 0.4 },
-      { "id": "recruit", "chance": 0.4 }
+      { "id": "recruit", "chance": 0.4 },
+      { "id": "treasure", "count": 1 }
     ],
     "treasures": ["untarnished_signet"],
     "encounters": [
@@ -195,8 +201,10 @@
       { "id": "eternal_warden", "x": 9, "y": 2 },
       { "id": "recovery", "x": 3, "y": 8 },
       { "id": "treasure", "x": 15, "y": 8 },
+      { "id": "breakable_wall", "x": 11, "y": 7 },
       { "id": "enemy", "min": 1, "max": 2 }
     ],
+    "treasures": ["elixir_of_insight", "hp_tonic", "sigil_ink"],
     "encounters": [
       { "id": "demon", "weight": 6 },
       { "id": "ghoul", "weight": 4 },

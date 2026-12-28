@@ -107,33 +107,51 @@ export class Window_AudioPlayer extends Window_Base {
         this.currentSelection = { type: null, key: null };
 
         this.populateLists();
+        this.updateInterval = null;
+    }
 
-        // Update loop for timer
+    open() {
+        super.open();
+        this.refreshTerminal();
+        if (this.updateInterval) clearInterval(this.updateInterval);
         this.updateInterval = setInterval(() => this.refreshTerminal(), 500);
     }
 
     close() {
         super.close();
-        if (this.updateInterval) clearInterval(this.updateInterval);
+        if (this.updateInterval) {
+            clearInterval(this.updateInterval);
+            this.updateInterval = null;
+        }
+    }
+
+    _formatTime(seconds) {
+        const total = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));
+        const m = String(Math.floor(total / 60)).padStart(2, '0');
+        const s = String(total % 60).padStart(2, '0');
+        return `${m}:${s}`;
     }
 
     refreshTerminal() {
-        if (AudioAdapter.isMusicPlaying()) {
-            // We can't access music player time easily from Adapter without exposing more methods
-            // For now, simple playing status
-            const key = AudioAdapter.getCurrentMusicKey();
+        const playing = AudioAdapter.isMusicPlaying();
+        const key = AudioAdapter.getCurrentMusicKey();
+        const current = AudioAdapter.getMusicTime?.() || 0;
+        const duration = AudioAdapter.getMusicDuration?.() || 0;
+
+        if (playing) {
             this.terminalTrack.textContent = `Track: ${key} [Playing]`;
             this.btnPlay.textContent = "Pause";
+        } else if (key) {
+            this.terminalTrack.textContent = `Track: ${key} [Paused]`;
+            this.btnPlay.textContent = "Resume";
         } else {
-            const key = AudioAdapter.getCurrentMusicKey();
-            if (key) {
-                 this.terminalTrack.textContent = `Track: ${key} [Paused]`;
-                 this.btnPlay.textContent = "Resume";
-            } else {
-                 this.terminalTrack.textContent = "Track: --";
-                 this.btnPlay.textContent = "Play";
-            }
+            this.terminalTrack.textContent = "Track: --";
+            this.btnPlay.textContent = "Play";
         }
+
+        this.terminalTime.textContent = `Time: ${this._formatTime(current)} / ${this._formatTime(duration)}`;
+        const pct = duration > 0 ? Math.min(100, Math.max(0, (current / duration) * 100)) : 0;
+        this.progressBarFill.style.width = `${pct}%`;
     }
 
     populateLists() {
@@ -263,8 +281,7 @@ export class Window_AudioPlayer extends Window_Base {
         allRows.forEach(r => r.classList.remove("selected"));
 
         if (type && key) {
-            const selector = `.window-row[data-type="${type}"][data-key="${key}"]`;
-            const selected = this.bodyEl.querySelector(selector);
+            const selected = Array.from(allRows).find(r => r.dataset.type === type && r.dataset.key === key);
             if (selected) {
                 selected.classList.add("selected");
                 selected.scrollIntoView({ block: "nearest" });

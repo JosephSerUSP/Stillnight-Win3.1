@@ -1,4 +1,4 @@
-import { randInt, probabilisticRound } from "../../core/utils.js";
+import { randInt, probabilisticRound, rng } from "../../core/utils.js";
 
 /**
  * @class ProgressionSystem
@@ -23,7 +23,7 @@ export class ProgressionSystem {
      * @param {number} amount - XP amount.
      * @returns {Object} { leveledUp, hpGain, newLevel }
      */
-    static gainXp(battler, amount) {
+    static gainXp(battler, amount, rngInstance = rng) {
         if (amount <= 0) return { leveledUp: false, hpGain: 0, newLevel: battler.level };
 
         if (battler.level === undefined) battler.level = 1;
@@ -32,7 +32,7 @@ export class ProgressionSystem {
         const rate = battler.traits.filter(t => t.code === 'XP_RATE')
                                 .reduce((acc, t) => acc * t.value, 1.0);
 
-        const actualAmount = probabilisticRound(amount * rate);
+        const actualAmount = probabilisticRound(amount * rate, rngInstance);
         battler.xp = (battler.xp || 0) + actualAmount;
         let leveledUp = false;
         let totalHpGain = 0;
@@ -40,7 +40,7 @@ export class ProgressionSystem {
         while (battler.xp >= this.xpNeeded(battler.level, battler.expGrowth)) {
           battler.xp -= this.xpNeeded(battler.level, battler.expGrowth);
           battler.level++;
-          const hpGain = randInt(2, 4);
+          const hpGain = randInt(2, 4, rngInstance);
           battler._baseMaxHp += hpGain;
           battler.hp = battler.maxHp;
           totalHpGain += hpGain;
@@ -69,7 +69,7 @@ export class ProgressionSystem {
 
         for (const evo of battler.evolutions) {
             let eligible = true;
-            if (evo.level && battler.level <= evo.level) eligible = false;
+            if (evo.level && battler.level < evo.level) eligible = false;
             if (evo.item) {
                 const hasItem = inventory.some(i => i.id === evo.item);
                 if (!hasItem) eligible = false;
@@ -108,18 +108,68 @@ export class ProgressionSystem {
      * @param {import("../../objects/battler.js").Game_Battler} battler
      * @param {number} targetLevel
      */
-    static growToLevel(battler, targetLevel) {
+    static growToLevel(battler, targetLevel, rngInstance = rng) {
         if (targetLevel <= battler.level) return;
         while (battler.level < targetLevel) {
             battler.xp = 0;
             battler.level++;
-            const hpGain = randInt(2, 4);
+            const hpGain = randInt(2, 4, rngInstance);
             battler._baseMaxHp += hpGain;
         }
         battler.hp = battler.maxHp;
     }
-}
 
-if (typeof window !== 'undefined' && window.location.search.includes("test=true")) {
-    window.ProgressionSystem = ProgressionSystem;
+    /**
+     * Executes a party member evolution inside the engine.
+     * @param {Object} party
+     * @param {Object} member
+     * @param {Object} nextBattler - Pre-constructed evolved battler instance.
+     * @param {Object} evolutionData
+     * @returns {{ ok: boolean, previousName?: string, evolved?: Object }}
+     */
+    static evolve(party, member, nextBattler, evolutionData = {}) {
+        if (!party || !member || !nextBattler) return { ok: false };
+        const slotIndex = party.slots.indexOf(member);
+        if (slotIndex === -1) return { ok: false };
+
+        if (evolutionData.item) {
+            const idx = party.inventory.findIndex(i => i.id === evolutionData.item);
+            if (idx === -1) return { ok: false };
+            party.inventory.splice(idx, 1);
+        }
+        if (evolutionData.gold) {
+            if (party.gold < evolutionData.gold) return { ok: false };
+            party.gold -= evolutionData.gold;
+        }
+
+        const previousName = member.name;
+        const currentSpeciesBase = member.actorData?.maxHp ?? member._baseMaxHp;
+        const nextSpeciesBase = nextBattler.actorData?.maxHp ?? nextBattler._baseMaxHp;
+        const newBaseMaxHp = member._baseMaxHp - currentSpeciesBase + nextSpeciesBase;
+
+        nextBattler._baseMaxHp = Math.max(1, newBaseMaxHp);
+        nextBattler.xp = member.xp;
+        nextBattler.equipmentItem = member.equipmentItem;
+        nextBattler.hp = nextBattler.maxHp;
+
+        party.replaceMember(slotIndex, nextBattler);
+        return { ok: true, previousName, evolved: nextBattler };
+    }
+
+    /**
+     * Sacrifices a non-Summoner party member for gold.
+     * @param {Object} party
+     * @param {Object} member
+     * @param {number} value
+     * @returns {{ ok: boolean, name?: string, value?: number }}
+     */
+    static sacrifice(party, member, value) {
+        if (!party || !member || member === party.summoner || member.role === 'Summoner') {
+            return { ok: false };
+        }
+        if (!party.removeMember(member)) return { ok: false };
+        const gold = Math.max(0, Number(value) || 0);
+        party.gold += gold;
+        return { ok: true, name: member.name, value: gold };
+    }
 }

@@ -1,6 +1,7 @@
 import { Window_Base } from "./base.js";
 import { createPartySlot, createCommanderSlot } from "./utils.js";
 import { UI } from "./builder.js";
+import { DesktopMenuBar } from "./menu_bar.js";
 
 /**
  * @class Window_StackNav
@@ -27,7 +28,7 @@ export class Window_StackNav extends Window_Base {
             type: 'panel',
             props: { className: 'location-art-container' },
             children: [
-                { type: 'image', props: { id: 'location-art', className: 'location-art-img', src: 'assets/locationArt/default.png' } }
+                { type: 'image', props: { id: embedded ? 'location-art' : undefined, className: 'location-art-img', src: 'assets/locationArt/DungeonFloors1.png' } }
             ]
         });
 
@@ -108,7 +109,7 @@ export class Window_StackNav extends Window_Base {
 
         this.cardIndexLabelEl = root.querySelector("#card-index-label");
         this.cardDepthLabelEl = root.querySelector("#card-depth-label");
-        this.locationArtEl = root.querySelector("#location-art");
+        this.locationArtEl = root.querySelector(".location-art-img");
         this.cardListEl = root.querySelector("#card-list");
         this.mapTitleEl = root.querySelector("#map-title");
         this.mapModeEl = root.querySelector("#map-mode");
@@ -122,7 +123,7 @@ export class Window_StackNav extends Window_Base {
             if (floor.image) {
                  this.locationArtEl.src = `assets/locationArt/${floor.image}`;
             } else {
-                 this.locationArtEl.src = `assets/locationArt/default.png`;
+                 this.locationArtEl.src = `assets/locationArt/DungeonFloors1.png`;
             }
         }
     }
@@ -198,7 +199,7 @@ export class Window_Exploration extends Window_Base {
         if (needsRebuild) {
             this.explorationGrid.innerHTML = "";
             gridData.forEach(cell => {
-                 UI.build(this.explorationGrid, {
+                 const el = UI.build(this.explorationGrid, {
                      type: 'label',
                      props: {
                          tag: 'div',
@@ -208,6 +209,7 @@ export class Window_Exploration extends Window_Base {
                          onClick: () => onTileClick(cell.x, cell.y)
                      }
                  });
+                 el.title = cell.tooltip || '';
             });
             return;
         }
@@ -222,6 +224,10 @@ export class Window_Exploration extends Window_Base {
             }
             if (el.textContent !== cell.symbol) {
                 el.textContent = cell.symbol;
+            }
+            const nextTitle = cell.tooltip || '';
+            if (el.title !== nextTitle) {
+                el.title = nextTitle;
             }
         }
     }
@@ -295,11 +301,13 @@ export class Window_PartyPanel extends Window_Base {
     }
 
     animateGauge(element, startHp, endHp, maxHp, duration) {
+        if (!maxHp || maxHp <= 0) return;
         const startTime = performance.now();
         const startWidth = (startHp / maxHp) * 100;
         const endWidth = (endHp / maxHp) * 100;
 
         const frame = (currentTime) => {
+          if (!element.isConnected) return;
           const elapsedTime = currentTime - startTime;
           const progress = Math.min(elapsedTime / duration, 1);
           const currentWidth = startWidth + (endWidth - startWidth) * progress;
@@ -430,10 +438,35 @@ export class Window_Desktop extends Window_Base {
                                      type: 'panel',
                                      children: [
                                          { type: 'label', props: { text: 'Gold: ' } }, { type: 'label', props: { id: 'status-gold', text: '0' } },
-                                         { type: 'label', props: { text: ' | Floor: ' } }, { type: 'label', props: { id: 'status-floor', text: '1' } },
+                                         { type: 'label', props: { text: ' | ' } },
+                                         {
+                                             type: 'button',
+                                             props: { id: 'btn-status-floor', className: 'status-link' },
+                                             children: [
+                                                 { type: 'label', props: { text: 'Floor: ' } },
+                                                 { type: 'label', props: { id: 'status-floor', text: '1' } }
+                                             ]
+                                         },
                                          { type: 'label', props: { text: ' | Cards: ' } }, { type: 'label', props: { id: 'status-cards', text: '1' } },
                                          { type: 'label', props: { text: ' | Run: ' } }, { type: 'label', props: { id: 'status-run', text: 'Active' } },
-                                         { type: 'label', props: { text: ' | Items: ' } }, { type: 'label', props: { id: 'status-items', text: '0' } },
+                                         { type: 'label', props: { text: ' | ' } },
+                                         {
+                                             type: 'button',
+                                             props: { id: 'btn-status-items', className: 'status-link' },
+                                             children: [
+                                                 { type: 'label', props: { text: 'Items: ' } },
+                                                 { type: 'label', props: { id: 'status-items', text: '0' } }
+                                             ]
+                                         },
+                                         { type: 'label', props: { text: ' | ' } },
+                                         {
+                                             type: 'button',
+                                             props: { id: 'btn-status-quests', className: 'status-link' },
+                                             children: [
+                                                 { type: 'label', props: { text: 'Quests: ' } },
+                                                 { type: 'label', props: { id: 'status-quests', text: '0' } }
+                                             ]
+                                         },
                                      ]
                                  }
                              ]
@@ -454,109 +487,31 @@ export class Window_Desktop extends Window_Base {
         this.statusCardsEl = layout.querySelector("#status-cards");
         this.statusRunEl = layout.querySelector("#status-run");
         this.statusItemsEl = layout.querySelector("#status-items");
+        this.statusQuestsEl = layout.querySelector("#status-quests");
+        this.statusFloorBtn = layout.querySelector("#btn-status-floor");
+        this.statusItemsBtn = layout.querySelector("#btn-status-items");
+        this.statusQuestsBtn = layout.querySelector("#btn-status-quests");
     }
 
     buildMenuBar(parent) {
-        const bar = UI.build(parent, { type: 'panel', props: { className: 'menu-bar' } });
-        const menus = [
-            {
-                id: 'game',
-                label: 'Game',
-                items: [
-                    { id: 'menu-item-new-game', label: 'New Game', testId: 'menu-new-game' },
-                    { id: 'menu-item-save-game', label: 'Save Game', testId: 'menu-save-game' },
-                    { id: 'menu-item-load-game', label: 'Load Game', testId: 'menu-load-game' },
-                    { id: 'menu-item-save-file', label: 'Save Game File', testId: 'menu-save-file' },
-                    { id: 'menu-item-load-file', label: 'Load Game File', testId: 'menu-load-file' },
-                    { id: 'menu-item-game-info', label: 'Info', testId: 'menu-game-info' },
-                    { id: 'menu-item-about', label: 'About', testId: 'menu-about' }
-                ]
-            },
-            {
-                id: 'run',
-                label: 'Run',
-                items: [
-                    { id: 'menu-item-new-run', label: 'New Run', testId: 'menu-new-run' },
-                    { id: 'menu-item-reveal-all', label: 'Reveal All', testId: 'menu-reveal-all' },
-                    { id: 'menu-item-teleport', label: 'Teleport', testId: 'menu-teleport' },
-                    { id: 'menu-item-run-info', label: 'Info', testId: 'menu-run-info' },
-                    { id: 'menu-item-chronicle', label: 'Chronicle', testId: 'menu-chronicle' }
-                ]
-            },
-            {
-                id: 'party',
-                label: 'Party',
-                items: [
-                    { id: 'menu-item-inventory', label: 'Inventory (I)', testId: 'menu-inventory' },
-                    { id: 'menu-item-formation', label: 'Formation (F)', testId: 'menu-formation' },
-                    { id: 'menu-item-quests', label: 'Quests (Q)', testId: 'menu-quests' }
-                ]
-            },
-            {
-                id: 'settings',
-                label: 'Settings',
-                items: [
-                    { id: 'menu-item-settings-general', label: 'General', testId: 'menu-settings-general' },
-                    { id: 'menu-item-settings-audio', label: 'Audio', testId: 'menu-settings-audio' }
-                ]
-            },
-            {
-                id: 'help',
-                label: 'Help',
-                items: [
-                    { id: 'menu-item-help-general', label: 'General', testId: 'menu-help-general' }
-                ]
-            }
-        ];
-
-        this.menuGroups = [];
-
-        menus.forEach(menu => {
-            const group = UI.build(bar, { type: 'panel', props: { className: 'menu-group', dataset: { menu: menu.id } } });
-            const toggle = UI.build(group, { type: 'button', props: { className: 'menu-toggle', label: menu.label } });
-            const dropdown = UI.build(group, { type: 'panel', props: { className: 'menu-dropdown' } });
-
-            menu.items.forEach(item => {
-                const itemEl = UI.build(dropdown, { type: 'button', props: { id: item.id, className: 'menu-item', label: item.label, testId: item.testId } });
-                itemEl.addEventListener('click', () => this.closeMenus());
-                this.menuEntries[item.id] = itemEl;
-            });
-
-            toggle.addEventListener('click', (e) => {
-                e.stopPropagation();
-                this.toggleMenu(group);
-            });
-
-            group.addEventListener('mouseleave', () => this.closeMenus());
-            this.menuGroups.push(group);
-        });
-
-        document.addEventListener('click', (e) => {
-            if (!bar.contains(e.target)) {
-                this.closeMenus();
-            }
-        });
-
-        return bar;
+        this._menuBarControl = new DesktopMenuBar(parent);
+        this.menuEntries = this._menuBarControl.entries;
+        this.menuGroups = this._menuBarControl.groups;
+        return this._menuBarControl.element;
     }
 
     toggleMenu(group) {
-        if (!group) return;
-        const isOpen = group.classList.contains('open');
-        this.closeMenus();
-        if (!isOpen) {
-            group.classList.add('open');
-        }
+        this._menuBarControl?.toggleMenu(group);
     }
 
     closeMenus() {
-        if (!this.menuGroups) return;
-        this.menuGroups.forEach(g => g.classList.remove('open'));
+        this._menuBarControl?.closeMenus();
     }
 
     get menuNewGame() { return this.menuEntries?.['menu-item-new-game']; }
     get menuSaveGame() { return this.menuEntries?.['menu-item-save-game']; }
     get menuLoadGame() { return this.menuEntries?.['menu-item-load-game']; }
+    get menuSaveSlots() { return this.menuEntries?.['menu-item-save-slots']; }
     get menuSaveFile() { return this.menuEntries?.['menu-item-save-file']; }
     get menuLoadFile() { return this.menuEntries?.['menu-item-load-file']; }
     get menuGameInfo() { return this.menuEntries?.['menu-item-game-info']; }
@@ -566,6 +521,7 @@ export class Window_Desktop extends Window_Base {
     get menuTeleport() { return this.menuEntries?.['menu-item-teleport']; }
     get menuRunInfo() { return this.menuEntries?.['menu-item-run-info']; }
     get menuChronicle() { return this.menuEntries?.['menu-item-chronicle']; }
+    get menuBestiary() { return this.menuEntries?.['menu-item-bestiary']; }
     get menuInventory() { return this.menuEntries?.['menu-item-inventory']; }
     get menuFormation() { return this.menuEntries?.['menu-item-formation']; }
     get menuQuests() { return this.menuEntries?.['menu-item-quests']; }
@@ -606,6 +562,7 @@ export class Window_Desktop extends Window_Base {
         if (state.cards !== undefined) this.statusCardsEl.textContent = state.cards;
         if (state.runActive !== undefined) this.statusRunEl.textContent = state.runActive ? "Active" : "Over";
         if (state.items !== undefined) this.statusItemsEl.textContent = state.items;
+        if (state.quests !== undefined && this.statusQuestsEl) this.statusQuestsEl.textContent = state.quests;
     }
 
     setMode(mode) {

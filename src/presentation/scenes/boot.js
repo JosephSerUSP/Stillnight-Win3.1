@@ -22,6 +22,8 @@ export class Scene_Boot extends Scene_Base {
         Registry.set('items', this.contentLoader.items);
         Registry.set('skills', this.contentLoader.skills);
         Registry.set('actors', this.contentLoader.actors);
+        if (this.contentLoader.elements) Registry.set('elements', this.contentLoader.elements);
+        if (this.contentLoader.passives) Registry.set('passives', this.contentLoader.passives);
         if (this.contentLoader.states) Registry.set('states', this.contentLoader.states);
         if (this.contentLoader.enemies) Registry.set('enemies', this.contentLoader.enemies);
         if (this.contentLoader.quests) Registry.set('quests', this.contentLoader.quests);
@@ -34,10 +36,10 @@ export class Scene_Boot extends Scene_Base {
         let session;
         try {
             const text = runStorage.read();
-            if (text) session = SessionSerializer.readCheckpoint(text);
+            if (text) session = SessionSerializer.readCheckpoint(text, this.contentLoader);
         } catch (error) {
             console.error("Failed to load save:", error);
         }
-        this.sceneManager.push(new Scene_Map(this.contentLoader, this.sceneManager, this.windowManager, session));
+        this.sceneManager.replace(new Scene_Map(this.contentLoader, this.sceneManager, this.windowManager, session));
     }
 }

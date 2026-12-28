@@ -8,8 +8,9 @@ export class RNG {
      * @param {number} seed - The initial seed.
      */
     constructor(seed = Date.now()) {
-        this._seed = seed;
-        this.state = seed;
+        this._seed = 0;
+        this.state = 0;
+        this.seed(seed);
     }
 
     /**
@@ -17,8 +18,33 @@ export class RNG {
      * @param {number} seed
      */
     seed(seed) {
-        this._seed = seed;
-        this.state = seed;
+        const numeric = Number(seed);
+        const normalized = Number.isFinite(numeric) ? (numeric | 0) : (Date.now() | 0);
+        this._seed = normalized;
+        this.state = normalized;
+    }
+
+    /**
+     * Returns a serializable snapshot of the PRNG state.
+     * @returns {{ seed: number, state: number }}
+     */
+    getState() {
+        return { seed: this._seed, state: this.state };
+    }
+
+    /**
+     * Restores a previously captured PRNG snapshot (or copies state from another RNG instance).
+     * @param {{ seed?: number, state?: number }|RNG} saved
+     */
+    setState(saved) {
+        const snap = typeof saved?.getState === 'function' ? saved.getState() : saved;
+        if (!snap || typeof snap !== 'object') return false;
+        const nextState = Number(snap.state);
+        if (!Number.isFinite(nextState)) return false;
+        const nextSeed = Number(snap.seed);
+        this._seed = Number.isFinite(nextSeed) ? (nextSeed | 0) : (nextState | 0);
+        this.state = nextState | 0;
+        return true;
     }
 
     /**

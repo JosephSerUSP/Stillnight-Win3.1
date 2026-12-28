@@ -1,6 +1,7 @@
 import { Window_Base } from "./base.js";
 import { setPortrait, createIcon } from "./utils.js";
 import { Graphics } from "../../core/utils.js";
+import { TypewriterRenderer, tokenizeInlineHtml } from "./typewriter.js";
 
 /**
  * @class Window_Recruit
@@ -93,20 +94,16 @@ export class Window_Event extends Window_Base {
 
     this.choicesEl = this.footer;
 
-    // Keyboard Navigation
+    // Keyboard Navigation & Typewriter
     this._inputListener = null;
     this._selectedIndex = 0;
+    this.typewriter = new TypewriterRenderer();
   }
 
+  get _isTyping() { return this.typewriter.isTyping; }
+
   onOpenComplete() {
-      if (this._pendingTypewriter) {
-          this.startTypewriter(
-              this._pendingTypewriter.textContent,
-              this._pendingTypewriter.targetTextEl,
-              this._pendingTypewriter.onComplete
-          );
-          this._pendingTypewriter = null;
-      }
+      this.typewriter.flushPending();
   }
 
   // Deprecated direct usage, kept for safety but functionality moved to updatePortraits
@@ -147,6 +144,8 @@ export class Window_Event extends Window_Base {
   }
 
   show(data) {
+      this.cancelTypewriter();
+      this.removeInputListener();
       // Clear lingering choices immediately to prevent layout jumps/stale interactions
       this.footer.innerHTML = "";
 
@@ -262,8 +261,8 @@ export class Window_Event extends Window_Base {
       const onComplete = () => {
           // Add a small delay before showing choices to prevent accidental double-clicks
           // from skipping text directly into a choice selection.
-          setTimeout(() => {
-              if (this.element.parentNode) { // Ensure window is still active
+          this.typewriter.scheduleChoiceReveal(() => {
+              if (this.overlay?.classList.contains('active')) {
                    this.setChoicesVisible(true);
                    this.resetSelection();
                    this.attachInputListener();
@@ -274,12 +273,9 @@ export class Window_Event extends Window_Base {
       if (this.isFullyOpen) {
           this.startTypewriter(textContent, this.targetTextEl, onComplete);
       } else {
-          this._pendingTypewriter = {
-              textContent,
-              targetTextEl: this.targetTextEl,
-              onComplete
-          };
+          this.typewriter.queue(textContent, this.targetTextEl, onComplete);
       }
+      this.attachInputListener();
   }
 
   setChoicesVisible(visible) {
@@ -329,6 +325,14 @@ export class Window_Event extends Window_Base {
   attachInputListener() {
       if (this._inputListener) return;
       this._inputListener = (e) => {
+          if (!this.overlay?.classList.contains('active') || this.overlay.classList.contains('window--dimmed')) return;
+          if (this._isTyping) {
+              if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  this.finishTyping();
+              }
+              return;
+          }
           if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
               e.preventDefault();
               this.moveSelection(-1);
@@ -350,96 +354,30 @@ export class Window_Event extends Window_Base {
        }
   }
 
+  cancelTypewriter() {
+      this.typewriter.cancel();
+  }
+
   close() {
+      this.cancelTypewriter();
       this.removeInputListener();
       super.close();
   }
 
   startTypewriter(text, container, onComplete) {
-      if (this._isTyping) {
-          this.finishTyping();
-      }
-      this.typewriterEffect(text, container, onComplete);
+      this.typewriter.start(text, container, onComplete);
   }
 
   typewriterEffect(text, container, onComplete) {
-      // Clear previous interval
-      if (this._typewriterInterval) clearInterval(this._typewriterInterval);
-
-      container.innerHTML = '';
-
-      // Add cursor
-      const cursor = document.createElement('span');
-      cursor.className = 'blinking-cursor';
-      container.appendChild(cursor);
-
-      this._isTyping = true;
-      this._fullText = text;
-      this._targetContainer = container;
-      this._onComplete = onComplete;
-
-      const tokens = this.tokenize(text);
-      let tokenIndex = 0;
-      let charIndex = 0;
-
-      // Delay: 20ms
-      this._typewriterInterval = setInterval(() => {
-          if (tokenIndex >= tokens.length) {
-              this.finishTyping();
-              return;
-          }
-
-          const token = tokens[tokenIndex];
-
-          if (token.isTag) {
-              cursor.insertAdjacentHTML('beforebegin', token.text);
-              tokenIndex++;
-          } else {
-              const char = token.text[charIndex];
-              cursor.insertAdjacentText('beforebegin', char);
-              charIndex++;
-              if (charIndex >= token.text.length) {
-                  charIndex = 0;
-                  tokenIndex++;
-              }
-          }
-
-          container.scrollTop = container.scrollHeight;
-
-      }, 5);
+      this.typewriter.render(text, container, onComplete);
   }
 
   tokenize(text) {
-      // Split by HTML tags
-      const parts = text.split(/(<[^>]+>)/g);
-      return parts.map(p => {
-          if (!p) return null;
-          return {
-              isTag: p.startsWith('<') && p.endsWith('>'),
-              text: p
-          };
-      }).filter(p => p !== null && p.text !== '');
+      return tokenizeInlineHtml(text);
   }
 
   finishTyping() {
-      if (this._typewriterInterval) clearInterval(this._typewriterInterval);
-      this._typewriterInterval = null;
-      this._isTyping = false;
-
-      if (this._targetContainer) {
-           this._targetContainer.innerHTML = this._fullText;
-
-           // Re-add cursor
-           const cursor = document.createElement('span');
-           cursor.className = 'blinking-cursor';
-           this._targetContainer.appendChild(cursor);
-           this._targetContainer.scrollTop = this._targetContainer.scrollHeight;
-      }
-
-      if (this._onComplete) {
-          this._onComplete();
-          this._onComplete = null;
-      }
+      this.typewriter.finish();
   }
 
   appendLog(msg, container) {

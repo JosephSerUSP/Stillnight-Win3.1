@@ -1,11 +1,14 @@
 import { randInt, elementToAscii, probabilisticRound, random } from "../core/utils.js";
 import { EffectSystem } from "../engine/rules/effects.js";
 import { ProgressionSystem } from "../engine/systems/progression.js";
+import { calculateElementMultiplier } from "../engine/rules/elements.js";
+import { useConsumableItem } from "../engine/rules/item_use.js";
+import { Registry } from "../engine/data/registry.js";
 
 /**
+ * @deprecated Compatibility facade for `?test=true` tests (`tests/battle_system.spec.js`).
+ * Production combat executes through `BattleSystem`, and field item usage executes through `useConsumableItem`.
  * @class Game_Action
- * @description Encapsulates the execution of a battle action (Attack, Skill, Item).
- * Delegates state changes to EffectSystem.
  */
 export class Game_Action {
     /**
@@ -101,7 +104,7 @@ export class Game_Action {
     /**
      * Applies the action to the target.
      * @param {import("./battler.js").Game_Battler} target - The target.
-     * @param {import("../managers/data.js").DataManager} dataManager - Data manager for lookups.
+     * @param {Object} dataManager - Content loader for lookups.
      * @returns {Array} Events resulting from the action.
      */
     apply(target, dataManager) {
@@ -262,85 +265,19 @@ export class Game_Action {
         });
     }
 
-    _applyItem(target, dataManager, events) {
-        const subject = this.subject;
-        const item = this._item;
-
-        if (!item) return;
-
-        // Consumption logic: if subject has inventory, remove item.
-        if (item.type !== 'equipment' && subject.inventory && Array.isArray(subject.inventory)) {
-             const idx = subject.inventory.findIndex(i => i.id === item.id);
-             if (idx !== -1) {
-                 subject.inventory.splice(idx, 1);
-             }
-        }
-
-        const subjectName = subject.name || "Player";
-        events.push({ type: 'use_item', battler: subject, itemName: item.name, msg: `${subjectName} uses ${item.name} on ${target.name}.` });
-
-        if (item.effects) {
-            item.effects.forEach(effect => {
-                const key = effect.type;
-                const value = effect.formula || effect.value;
-                const result = EffectSystem.apply(key, value, item, target, {
-                    progressionSystem: ProgressionSystem
-                });
-
-                if (result) {
-                    if (!result.battler) result.battler = subject;
-
-                    if (!result.msg) {
-                         if (result.type === 'heal') {
-                             result.msg = `  ${target.name} heals ${result.value} HP.`;
-                             result.animation = 'healing_sparkle';
-                         } else if (result.type === 'damage') {
-                             result.msg = `  ${target.name} takes ${result.value} damage.`;
-                         } else if (result.type === 'recruit_egg') {
-                             result.msg = `  The egg hatches!`;
-                         } else if (result.type === 'maxHp') {
-                             result.msg = `  ${target.name}'s Max HP increased by ${result.value}.`;
-                         } else if (result.type === 'xp') {
-                             result.msg = `  ${target.name} gains ${result.value} XP.`;
-                         }
-                    } else if (result.type === 'heal' && !result.animation) {
-                        result.animation = 'healing_sparkle';
-                    }
-
-                    events.push(result);
-                }
-            });
-        }
+    _applyItem(target, _dataManager, events) {
+        const results = useConsumableItem({
+            party: Array.isArray(this.subject?.inventory) ? this.subject : null,
+            subject: this.subject,
+            item: this._item,
+            target,
+            progressionSystem: ProgressionSystem
+        });
+        events.push(...results);
     }
 
     _elementMultiplier(attackerElements, defenderElements, dataManager) {
-        let multiplier = 1;
-        let advantageFound = false;
-        let disadvantageFound = false;
-
-        for (const attackerEl of attackerElements) {
-          if (advantageFound || disadvantageFound) break;
-          for (const defenderEl of defenderElements) {
-            const row = dataManager.elements[attackerEl];
-            if (row) {
-              if (row.strong && row.strong.includes(defenderEl)) {
-                advantageFound = true;
-                break;
-              }
-              if (row.weak && row.weak.includes(defenderEl)) {
-                disadvantageFound = true;
-                break;
-              }
-            }
-          }
-        }
-
-        if (advantageFound) {
-          multiplier = 1.5;
-        } else if (disadvantageFound) {
-          multiplier = 0.75;
-        }
-
-        return multiplier;
+        const table = dataManager?.elements || Registry.get('elements');
+        return calculateElementMultiplier(attackerElements, defenderElements, table);
     }
 }

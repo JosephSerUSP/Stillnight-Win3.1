@@ -1,4 +1,5 @@
 import { Window_Base } from "./base.js";
+import { sanitizeAssetKey } from "../../core/utils.js";
 
 const el = (tag, className, text) => {
     const node = document.createElement(tag);
@@ -41,7 +42,8 @@ export class Window_Epilogue extends Window_Base {
             for (const member of view.members) {
                 const card = el('div', `epilogue-member${member.fate === 'Fallen' ? ' is-fallen' : ''}`);
                 const portrait = el('div', 'epilogue-portrait');
-                portrait.style.backgroundImage = `url('assets/portraits/${member.spriteKey || "egg"}.png')`;
+                const safeKey = sanitizeAssetKey(member.spriteKey) || "egg";
+                portrait.style.backgroundImage = `url('assets/portraits/${safeKey}.png')`;
                 card.append(portrait, el('div', 'epilogue-name', `${member.name} Lv${member.level}`), el('div', 'epilogue-fate', member.fate));
                 roster.appendChild(card);
             }

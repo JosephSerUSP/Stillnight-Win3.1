@@ -50,12 +50,12 @@ export default [
         }
     },
     {
-        files: ["src/engine/**"],
+        files: ["src/engine/**", "src/objects/**"],
         rules: {
             "no-restricted-imports": ["error", {
                 "patterns": [{
                     "group": ["../presentation/**", "../../presentation/**", "../infrastructure/**", "../../infrastructure/**", "../managers/**", "../../managers/**"],
-                    "message": "Engine must remain presentation- and browser-infrastructure-agnostic; the root managers namespace is retired."
+                    "message": "Engine and domain objects must remain presentation- and browser-infrastructure-agnostic; the root managers namespace is retired."
                 }]
             }]
         }
