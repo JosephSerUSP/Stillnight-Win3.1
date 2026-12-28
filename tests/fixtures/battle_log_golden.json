@@ -5,65 +5,66 @@
   },
   {
     "type": "battler_act",
-    "name": "Bat",
-    "hp": 10
+    "name": "Wisp",
+    "hp": 13
   },
   {
     "type": "use_skill",
-    "skillName": "(K)Bone Rush",
-    "msg": "Bat uses (K)Bone Rush!",
-    "battlerName": "Bat"
+    "skillName": "(W)Soothing Mote",
+    "msg": "Wisp uses (W)Soothing Mote!",
+    "battlerName": "Wisp"
+  },
+  {
+    "type": "heal",
+    "value": 0,
+    "hpBefore": 13,
+    "hpAfter": 13,
+    "animation": "healing_sparkle",
+    "msg": "  Wisp heals 0 HP.",
+    "targetName": "Wisp"
+  },
+  {
+    "type": "battler_act",
+    "name": "Ooze",
+    "hp": 18
+  },
+  {
+    "type": "use_skill",
+    "skillName": "Attack",
+    "msg": "Ooze uses Attack!",
+    "battlerName": "Ooze"
   },
   {
     "type": "damage",
-    "value": 11,
+    "value": 3,
     "hpBefore": 18,
-    "hpAfter": 7,
-    "msg": "  Ooze takes 11 damage.",
+    "hpAfter": 15,
+    "msg": "  Ooze takes 3 damage.",
     "targetName": "Ooze"
   },
   {
     "type": "battler_act",
     "name": "Skeleton",
-    "hp": 26
+    "hp": 13
   },
   {
     "type": "use_skill",
-    "skillName": "Attack",
-    "msg": "Skeleton uses Attack!",
+    "skillName": "(K)Bone Rush",
+    "msg": "Skeleton uses (K)Bone Rush!",
     "battlerName": "Skeleton"
   },
   {
     "type": "damage",
-    "value": 5,
+    "value": 8,
     "hpBefore": 18,
-    "hpAfter": 13,
-    "msg": "  Ooze takes 5 damage.",
+    "hpAfter": 10,
+    "msg": "  Ooze takes 8 damage.",
     "targetName": "Ooze"
   },
   {
     "type": "battler_act",
     "name": "Ooze",
-    "hp": 7
-  },
-  {
-    "type": "use_skill",
-    "skillName": "(G)Wind Blade",
-    "msg": "Ooze uses (G)Wind Blade!",
-    "battlerName": "Ooze"
-  },
-  {
-    "type": "damage",
-    "value": 10,
-    "hpBefore": 26,
-    "hpAfter": 16,
-    "msg": "  Skeleton takes 10 damage.",
-    "targetName": "Skeleton"
-  },
-  {
-    "type": "battler_act",
-    "name": "Ooze",
-    "hp": 13
+    "hp": 15
   },
   {
     "type": "use_skill",
@@ -74,9 +75,28 @@
   {
     "type": "damage",
     "value": 1,
+    "hpBefore": 13,
+    "hpAfter": 12,
+    "msg": "  Wisp takes 1 damage.",
+    "targetName": "Wisp"
+  },
+  {
+    "type": "battler_act",
+    "name": "Ooze",
+    "hp": 10
+  },
+  {
+    "type": "use_skill",
+    "skillName": "(G)Wind Blade",
+    "msg": "Ooze uses (G)Wind Blade!",
+    "battlerName": "Ooze"
+  },
+  {
+    "type": "damage",
+    "value": 9,
     "hpBefore": 18,
-    "hpAfter": 17,
-    "msg": "  Alex takes 1 damage.",
+    "hpAfter": 9,
+    "msg": "  Alex takes 9 damage.",
     "targetName": "Alex"
   },
   {
@@ -85,27 +105,46 @@
   },
   {
     "type": "battler_act",
-    "name": "Bat",
-    "hp": 10
+    "name": "Wisp",
+    "hp": 12
   },
   {
     "type": "use_skill",
-    "skillName": "(K)Bone Rush",
-    "msg": "Bat uses (K)Bone Rush!",
-    "battlerName": "Bat"
+    "skillName": "Attack",
+    "msg": "Wisp uses Attack!",
+    "battlerName": "Wisp"
   },
   {
     "type": "damage",
-    "value": 11,
-    "hpBefore": 13,
-    "hpAfter": 2,
-    "msg": "  Ooze takes 11 damage.",
+    "value": 4,
+    "hpBefore": 15,
+    "hpAfter": 11,
+    "msg": "  Ooze takes 4 damage.",
+    "targetName": "Ooze"
+  },
+  {
+    "type": "battler_act",
+    "name": "Ooze",
+    "hp": 18
+  },
+  {
+    "type": "use_skill",
+    "skillName": "Attack",
+    "msg": "Ooze uses Attack!",
+    "battlerName": "Ooze"
+  },
+  {
+    "type": "damage",
+    "value": 4,
+    "hpBefore": 10,
+    "hpAfter": 6,
+    "msg": "  Ooze takes 4 damage.",
     "targetName": "Ooze"
   },
   {
     "type": "battler_act",
     "name": "Skeleton",
-    "hp": 16
+    "hp": 13
   },
   {
     "type": "use_skill",
@@ -115,16 +154,16 @@
   },
   {
     "type": "damage",
-    "value": 7,
-    "hpBefore": 7,
+    "value": 6,
+    "hpBefore": 6,
     "hpAfter": 0,
-    "msg": "  Ooze takes 7 damage.",
+    "msg": "  Ooze takes 6 damage.",
     "targetName": "Ooze"
   },
   {
     "type": "battler_act",
     "name": "Ooze",
-    "hp": 2
+    "hp": 11
   },
   {
     "type": "use_skill",
@@ -135,8 +174,8 @@
   {
     "type": "damage",
     "value": 8,
-    "hpBefore": 17,
-    "hpAfter": 9,
+    "hpBefore": 9,
+    "hpAfter": 1,
     "msg": "  Alex takes 8 damage.",
     "targetName": "Alex"
   },
@@ -146,21 +185,59 @@
   },
   {
     "type": "battler_act",
-    "name": "Bat",
-    "hp": 10
+    "name": "Wisp",
+    "hp": 12
+  },
+  {
+    "type": "use_skill",
+    "skillName": "Attack",
+    "msg": "Wisp uses Attack!",
+    "battlerName": "Wisp"
+  },
+  {
+    "type": "damage",
+    "value": 4,
+    "hpBefore": 11,
+    "hpAfter": 7,
+    "msg": "  Ooze takes 4 damage.",
+    "targetName": "Ooze"
+  },
+  {
+    "type": "battler_act",
+    "name": "Ooze",
+    "hp": 18
+  },
+  {
+    "type": "use_skill",
+    "skillName": "Attack",
+    "msg": "Ooze uses Attack!",
+    "battlerName": "Ooze"
+  },
+  {
+    "type": "damage",
+    "value": 3,
+    "hpBefore": 7,
+    "hpAfter": 4,
+    "msg": "  Ooze takes 3 damage.",
+    "targetName": "Ooze"
+  },
+  {
+    "type": "battler_act",
+    "name": "Skeleton",
+    "hp": 13
   },
   {
     "type": "use_skill",
     "skillName": "(K)Bone Rush",
-    "msg": "Bat uses (K)Bone Rush!",
-    "battlerName": "Bat"
+    "msg": "Skeleton uses (K)Bone Rush!",
+    "battlerName": "Skeleton"
   },
   {
     "type": "damage",
-    "value": 2,
-    "hpBefore": 2,
+    "value": 4,
+    "hpBefore": 4,
     "hpAfter": 0,
-    "msg": "  Ooze takes 2 damage.",
+    "msg": "  Ooze takes 4 damage.",
     "targetName": "Ooze"
   },
   {

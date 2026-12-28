@@ -257,7 +257,7 @@ export function evaluateFormula(formula, a, b = {}) {
                 i++;
                 continue;
             }
-            if (/[0-9.]/.test(ch)) {
+            if (/[0-9]/.test(ch) || (ch === '.' && i + 1 < src.length && /[0-9]/.test(src[i + 1]))) {
                 let numStr = "";
                 while (i < src.length && /[0-9.]/.test(src[i])) numStr += src[i++];
                 const num = Number(numStr);
