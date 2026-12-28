@@ -182,6 +182,9 @@ export class Scene_Map extends Scene_Base {
     this.hud.menuSettingsGeneral?.addEventListener("click", this.openSettings.bind(this));
     this.hud.menuSettingsAudio?.addEventListener("click", this.openAudioSettings.bind(this));
     this.hud.menuHelpGeneral?.addEventListener("click", this.openHelp.bind(this));
+    this.hud.statusFloorBtn?.addEventListener("click", () => this.openTeleportPopup());
+    this.hud.statusItemsBtn?.addEventListener("click", () => this.openInventory());
+    this.hud.statusQuestsBtn?.addEventListener("click", () => this.openQuests());
   }
 
   onKeyDown(e) {

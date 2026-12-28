@@ -16,10 +16,27 @@ function wireTitleBarButtons(sceneManager) {
   const titleBar = document.querySelector(".title-bar");
   const tray = document.getElementById("desktop-tray");
   const btnRestore = document.getElementById("btn-restore-app");
+  const btnMute = document.getElementById("btn-mute");
   const btnTheme = document.getElementById("btn-theme");
   const btnMinimize = document.getElementById("btn-minimize");
   const btnMaximize = document.getElementById("btn-maximize");
   const btnClose = document.getElementById("btn-close");
+
+  const syncMuteButton = (muted) => {
+    if (!btnMute) return;
+    btnMute.textContent = muted ? "🔇" : "🔊";
+    btnMute.title = muted ? "Unmute Audio" : "Mute Audio";
+    btnMute.setAttribute("aria-label", muted ? "Unmute Audio" : "Mute Audio");
+    btnMute.setAttribute("aria-pressed", muted ? "true" : "false");
+  };
+
+  syncMuteButton(SettingsAdapter.muted);
+  btnMute?.addEventListener("click", () => {
+    const muted = SettingsAdapter.toggleMute();
+    syncMuteButton(muted);
+    AudioAdapter.updateVolumes();
+    if (!muted) AudioAdapter.play('UI_SELECT');
+  });
 
   const setMinimized = (minimized) => {
     frame?.classList.remove("win-window--maximized");

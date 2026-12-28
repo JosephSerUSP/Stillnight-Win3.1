@@ -9,6 +9,7 @@ const DEFAULTS = Object.freeze({
     masterVolume: 0.5,
     sfxVolume: 0.5,
     musicVolume: 0.5,
+    muted: false,
     theme: 'original'
 });
 
@@ -31,6 +32,7 @@ function normalize(raw = {}) {
     settings.autoBattle = !!raw.autoBattle;
     settings.battleSpeed = VALID_BATTLE_SPEEDS.includes(raw.battleSpeed) ? raw.battleSpeed : DEFAULTS.battleSpeed;
     settings.windowAnimations = raw.windowAnimations !== undefined ? !!raw.windowAnimations : DEFAULTS.windowAnimations;
+    settings.muted = !!raw.muted;
     settings.theme = typeof raw.theme === 'string' && raw.theme ? raw.theme : DEFAULTS.theme;
 
     if (typeof raw.audioEnabled === 'boolean') {

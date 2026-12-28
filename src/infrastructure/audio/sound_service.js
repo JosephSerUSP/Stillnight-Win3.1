@@ -20,6 +20,7 @@ export class SoundService {
   }
 
   static _volume(kind) {
+    if (this._settings.get('muted') === true) return 0;
     return Number(this._settings.get('masterVolume') ?? DEFAULT_SETTINGS.masterVolume)
       * Number(this._settings.get(kind) ?? DEFAULT_SETTINGS[kind]);
   }

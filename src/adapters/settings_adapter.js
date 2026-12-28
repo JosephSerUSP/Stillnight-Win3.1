@@ -17,6 +17,7 @@ export const SettingsAdapter = {
     get masterVolume() { return settingsStore.get('masterVolume'); },
     get sfxVolume() { return settingsStore.get('sfxVolume'); },
     get musicVolume() { return settingsStore.get('musicVolume'); },
+    get muted() { return !!settingsStore.get('muted'); },
     get windowAnimations() {
         if (typeof window !== 'undefined' && window.location && window.location.search.includes("test=true")) {
             return false;
@@ -34,6 +35,8 @@ export const SettingsAdapter = {
     setMasterVolume(val) { return settingsStore.set('masterVolume', val); },
     setSfxVolume(val) { return settingsStore.set('sfxVolume', val); },
     setMusicVolume(val) { return settingsStore.set('musicVolume', val); },
+    setMuted(val) { return settingsStore.set('muted', !!val); },
+    toggleMute() { return settingsStore.set('muted', !settingsStore.get('muted')); },
     setTheme(val) { return settingsStore.set('theme', val); },
     setWindowAnimations(val) { return settingsStore.set('windowAnimations', !!val); },
     setBattleSpeed(val) {

@@ -1446,6 +1446,23 @@ button.win-btn:disabled {
     white-space: nowrap;
 }
 
+.status-link {
+    background: transparent;
+    border: none;
+    padding: 0;
+    margin: 0;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+}
+.status-link:hover {
+    text-decoration: underline;
+}
+.status-link:focus-visible {
+    outline: 1px dotted var(--text-main);
+    outline-offset: 1px;
+}
+
 /* ===== Bestiary / Creature Codex ===== */
 .bestiary-summary {
     font-size: 11px;

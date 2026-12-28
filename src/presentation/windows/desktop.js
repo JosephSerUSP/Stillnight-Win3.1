@@ -199,7 +199,7 @@ export class Window_Exploration extends Window_Base {
         if (needsRebuild) {
             this.explorationGrid.innerHTML = "";
             gridData.forEach(cell => {
-                 UI.build(this.explorationGrid, {
+                 const el = UI.build(this.explorationGrid, {
                      type: 'label',
                      props: {
                          tag: 'div',
@@ -209,6 +209,7 @@ export class Window_Exploration extends Window_Base {
                          onClick: () => onTileClick(cell.x, cell.y)
                      }
                  });
+                 el.title = cell.tooltip || '';
             });
             return;
         }
@@ -223,6 +224,10 @@ export class Window_Exploration extends Window_Base {
             }
             if (el.textContent !== cell.symbol) {
                 el.textContent = cell.symbol;
+            }
+            const nextTitle = cell.tooltip || '';
+            if (el.title !== nextTitle) {
+                el.title = nextTitle;
             }
         }
     }
@@ -433,11 +438,35 @@ export class Window_Desktop extends Window_Base {
                                      type: 'panel',
                                      children: [
                                          { type: 'label', props: { text: 'Gold: ' } }, { type: 'label', props: { id: 'status-gold', text: '0' } },
-                                         { type: 'label', props: { text: ' | Floor: ' } }, { type: 'label', props: { id: 'status-floor', text: '1' } },
+                                         { type: 'label', props: { text: ' | ' } },
+                                         {
+                                             type: 'button',
+                                             props: { id: 'btn-status-floor', className: 'status-link' },
+                                             children: [
+                                                 { type: 'label', props: { text: 'Floor: ' } },
+                                                 { type: 'label', props: { id: 'status-floor', text: '1' } }
+                                             ]
+                                         },
                                          { type: 'label', props: { text: ' | Cards: ' } }, { type: 'label', props: { id: 'status-cards', text: '1' } },
                                          { type: 'label', props: { text: ' | Run: ' } }, { type: 'label', props: { id: 'status-run', text: 'Active' } },
-                                         { type: 'label', props: { text: ' | Items: ' } }, { type: 'label', props: { id: 'status-items', text: '0' } },
-                                         { type: 'label', props: { text: ' | Quests: ' } }, { type: 'label', props: { id: 'status-quests', text: '0' } },
+                                         { type: 'label', props: { text: ' | ' } },
+                                         {
+                                             type: 'button',
+                                             props: { id: 'btn-status-items', className: 'status-link' },
+                                             children: [
+                                                 { type: 'label', props: { text: 'Items: ' } },
+                                                 { type: 'label', props: { id: 'status-items', text: '0' } }
+                                             ]
+                                         },
+                                         { type: 'label', props: { text: ' | ' } },
+                                         {
+                                             type: 'button',
+                                             props: { id: 'btn-status-quests', className: 'status-link' },
+                                             children: [
+                                                 { type: 'label', props: { text: 'Quests: ' } },
+                                                 { type: 'label', props: { id: 'status-quests', text: '0' } }
+                                             ]
+                                         },
                                      ]
                                  }
                              ]
@@ -459,6 +488,9 @@ export class Window_Desktop extends Window_Base {
         this.statusRunEl = layout.querySelector("#status-run");
         this.statusItemsEl = layout.querySelector("#status-items");
         this.statusQuestsEl = layout.querySelector("#status-quests");
+        this.statusFloorBtn = layout.querySelector("#btn-status-floor");
+        this.statusItemsBtn = layout.querySelector("#btn-status-items");
+        this.statusQuestsBtn = layout.querySelector("#btn-status-quests");
     }
 
     buildMenuBar(parent) {
