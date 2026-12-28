@@ -165,3 +165,88 @@ test('battle keyboard shortcuts (F, I, Escape) and Win3.1 minimize/restore tray 
     await page.keyboard.press('Escape');
     await expect(page.locator('#inventory-window')).toBeHidden();
 });
+
+test('Commander tactical orders (Ward & Focus) spend MP, apply badges, and retarget allies', async ({ page }) => {
+    await waitForMap(page);
+
+    // Test Ward order via 'O' shortcut
+    const initialMp = await page.evaluate(() => {
+        const mapScene = window.sceneManager.currentScene();
+        mapScene.startBattle(0, 0);
+        return mapScene.party.summoner.mp;
+    });
+    await expect(page.locator('#battle-viewport')).toBeVisible();
+
+    await page.keyboard.press('o');
+    const ordersBar = page.locator('#commander-orders-bar');
+    await expect(ordersBar).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(ordersBar).toBeHidden();
+
+    await page.keyboard.press('o');
+    await expect(ordersBar).toBeVisible();
+    await ordersBar.locator('button[data-order-id="ward"]').click();
+    await expect(ordersBar).toBeHidden();
+
+    await page.waitForFunction(() => {
+        const scene = window.sceneManager.currentScene();
+        return scene.actionTakenThisTurn && !scene.battleBusy;
+    });
+
+    const afterWardMp = await page.evaluate(() => window.sceneManager.currentScene().party.summoner.mp);
+    expect(afterWardMp).toBe(initialMp - 40);
+    await expect(page.locator('#battle-viewport')).toContainText('[WRD');
+
+    // Action buttons disabled after issuing an order
+    const ordersBtnDisabled = await page.evaluate(() =>
+        window.sceneManager.currentScene().battleWindow.btnOrder.classList.contains('disabled')
+    );
+    expect(ordersBtnDisabled).toBe(true);
+
+    // Reset turn state & inject two enemies (one weaker) to test Focus retargeting
+    const weakestName = await page.evaluate(() => {
+        const scene = window.sceneManager.currentScene();
+        scene.actionTakenThisTurn = false;
+        scene.battleManager.state.actionTakenThisTurn = false;
+        scene.enableActionButtons();
+        const bm = scene.battleManager;
+        const enemies = bm.enemies;
+        if (enemies.length < 2) {
+            const clone = Object.create(Object.getPrototypeOf(enemies[0]));
+            Object.assign(clone, enemies[0], { name: 'Frail Imp', hp: 2, _baseMaxHp: 20, states: [] });
+            enemies.push(clone);
+        } else {
+            enemies[0].hp = Math.max(10, enemies[0].maxHp);
+            enemies[1].hp = 2;
+        }
+        const weaker = enemies.reduce((a, b) => a.hp < b.hp ? a : b);
+        bm.turnQueue.forEach(entry => {
+            if (!entry.isEnemy && entry.action) {
+                entry.action.skillId = 'attack';
+                entry.action.item = window.dataManager.skills.attack;
+                entry.action.target = enemies.find(e => e !== weaker) || weaker;
+            }
+        });
+        scene.renderBattleAscii();
+        return weaker.name;
+    });
+
+    await page.keyboard.press('o');
+    await ordersBar.locator('button[data-order-id="focus"]').click();
+
+    await page.waitForFunction(() => {
+        const scene = window.sceneManager.currentScene();
+        return scene.actionTakenThisTurn && !scene.battleBusy;
+    });
+
+    const afterFocusMp = await page.evaluate(() => window.sceneManager.currentScene().party.summoner.mp);
+    expect(afterFocusMp).toBe(afterWardMp - 25);
+    await expect(page.locator('#battle-viewport')).toContainText('[FCS');
+
+    const allRetargeted = await page.evaluate((targetName) => {
+        const queue = window.sceneManager.currentScene().battleManager.turnQueue;
+        const allyEntries = queue.filter(e => !e.isEnemy && e.action);
+        return allyEntries.length > 0 && allyEntries.every(e => e.action.target?.name === targetName);
+    }, weakestName);
+    expect(allRetargeted).toBe(true);
+});

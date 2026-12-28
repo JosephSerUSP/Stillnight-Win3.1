@@ -77,5 +77,24 @@ export const states = {
             { code: 'PARAM_RATE', dataId: 'def', value: 0.5 },
             { code: 'PARAM_RATE', dataId: 'asp', value: 0.5 }
         ]
+    },
+    ward: {
+        id: 'ward',
+        name: 'Ward',
+        icon: 1,
+        duration: 2,
+        traits: [
+            { code: 'PARAM_PLUS', dataId: 'def', value: 6 }
+        ]
+    },
+    focus: {
+        id: 'focus',
+        name: 'Focus',
+        icon: 1,
+        duration: 2,
+        traits: [
+            { code: 'PARAM_RATE', dataId: 'atk', value: 1.25 },
+            { code: 'CRI', value: 0.15 }
+        ]
     }
 };

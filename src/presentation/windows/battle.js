@@ -72,9 +72,24 @@ export class Window_Battle extends Window_Base {
                     label: 'Item',
                     onClick: () => { if (this.handlers.onItem) this.handlers.onItem(); }
                 }
+            },
+            {
+                type: 'button',
+                props: {
+                    className: 'win-btn',
+                    label: 'Orders',
+                    onClick: () => { if (this.handlers.onOrder) this.handlers.onOrder(); }
+                }
             }
         ]
     };
+
+    // Toggleable Commander Orders bar above the footer
+    this.ordersBarEl = document.createElement('div');
+    this.ordersBarEl.id = 'commander-orders-bar';
+    this.ordersBarEl.className = 'commander-orders-bar';
+    this.ordersBarEl.hidden = true;
+    this.footer.parentElement.insertBefore(this.ordersBarEl, this.footer);
 
     // Build detached and insert
     const actionRow = UI.build(null, actionRowStructure);
@@ -82,6 +97,7 @@ export class Window_Battle extends Window_Base {
 
     this.btnFormation = actionRow.children[0];
     this.btnItem = actionRow.children[1];
+    this.btnOrder = actionRow.children[2];
 
     // Auto Toggle
     // The helper createToggleSwitch returns a label containing a checkbox.
@@ -109,7 +125,35 @@ export class Window_Battle extends Window_Base {
       this.autoCheckbox.checked = isAuto;
   }
 
+  showCommanderOrders(orders, currentMp, onSelect) {
+      this.ordersBarEl.innerHTML = '';
+      for (const order of orders || []) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'win-btn';
+          btn.dataset.orderId = order.id;
+          btn.textContent = `${order.name} (${order.mpCost} MP)`;
+          btn.title = order.description || '';
+          btn.disabled = (currentMp ?? 0) < order.mpCost;
+          btn.addEventListener('click', () => {
+              if (!btn.disabled && onSelect) onSelect(order.id);
+          });
+          this.ordersBarEl.appendChild(btn);
+      }
+      this.ordersBarEl.hidden = false;
+  }
+
+  hideCommanderOrders() {
+      if (!this.ordersBarEl) return;
+      this.ordersBarEl.hidden = true;
+      this.ordersBarEl.innerHTML = '';
+  }
+
   onUserClose() {
+      if (this.ordersBarEl && !this.ordersBarEl.hidden) {
+          this.hideCommanderOrders();
+          return;
+      }
       this.animator.shake(this.element);
   }
 

@@ -2,7 +2,7 @@ import { Scene_Base } from "./base.js";
 import { AudioAdapter } from "../../adapters/audio_adapter.js";
 import { SettingsAdapter } from "../../adapters/settings_adapter.js";
 import { Window_Battle, Window_Victory, createInteractiveLabel } from "../windows/index.js";
-import { BattleSystem } from "../../engine/systems/battle.js";
+import { BattleSystem, COMMANDER_ORDERS } from "../../engine/systems/battle.js";
 import { BattleAdapter } from "../../adapters/battle_adapter.js";
 import { EncounterAdapter } from "../../adapters/encounter_adapter.js";
 import { Registry } from "../../engine/data/registry.js";
@@ -75,6 +75,7 @@ export class Scene_Battle extends Scene_Base {
         onFlee: () => this.attemptFlee(),
         onFormation: () => this.onFormationClick(),
         onItem: () => this.onItemClick(),
+        onOrder: () => this.onOrderClick(),
         onAutoToggle: (val) => this.toggleAutoBattle(val)
     });
   }
@@ -181,6 +182,11 @@ export class Scene_Battle extends Scene_Base {
       const top = this.windowManager.stack[this.windowManager.stack.length - 1];
       if (top !== this.battleWindow) return;
       const key = e.key.toLowerCase();
+      if (e.key === 'Escape' && this.battleWindow.ordersBarEl && !this.battleWindow.ordersBarEl.hidden) {
+          e.preventDefault();
+          this.battleWindow.hideCommanderOrders();
+          return;
+      }
       if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           this.resolveBattleRound();
@@ -190,6 +196,9 @@ export class Scene_Battle extends Scene_Base {
       } else if (key === 'f') {
           e.preventDefault();
           this.onFormationClick();
+      } else if (key === 'o') {
+          e.preventDefault();
+          this.onOrderClick();
       } else if (key === 'a') {
           e.preventDefault();
           this.toggleAutoBattle();
@@ -212,6 +221,7 @@ export class Scene_Battle extends Scene_Base {
   onFormationClick() {
       if (this.actionTakenThisTurn || this.battleBusy) return;
 
+      this.battleWindow.hideCommanderOrders();
       this.windowManager.push(this.formationWindow);
 
       const partyView = selectPartyHUD(this.party, this.sceneManager.previous().getContext());
@@ -249,6 +259,7 @@ export class Scene_Battle extends Scene_Base {
   onItemClick() {
       if (this.actionTakenThisTurn || this.battleBusy) return;
 
+      this.battleWindow.hideCommanderOrders();
       this.windowManager.push(this.inventoryWindow);
       const items = selectInventory(this.party);
       this.inventoryWindow.setup(
@@ -256,6 +267,54 @@ export class Scene_Battle extends Scene_Base {
           (item, action) => this.onInventoryAction(item, action),
           null
       );
+  }
+
+  onOrderClick() {
+      if (this.actionTakenThisTurn || this.battleBusy || this.battleManager?.isBattleFinished) return;
+      if (this.battleWindow.ordersBarEl && !this.battleWindow.ordersBarEl.hidden) {
+          this.battleWindow.hideCommanderOrders();
+          return;
+      }
+      const mp = this.party.summoner?.mp ?? 0;
+      this.battleWindow.showCommanderOrders(
+          Object.values(COMMANDER_ORDERS),
+          mp,
+          (orderId) => this.executeCommanderOrder(orderId)
+      );
+      AudioAdapter.play('UI_SELECT');
+  }
+
+  async executeCommanderOrder(orderId) {
+      if (this.actionTakenThisTurn || this.battleBusy || this.battleManager?.isBattleFinished) return;
+      this.battleWindow.hideCommanderOrders();
+
+      const res = this.battleManager.executeCommanderOrder(orderId);
+      if (!res.ok) {
+          if (res.reason === 'insufficient_mp' && res.order) {
+              this.battleWindow.appendLog(`Not enough Commander MP (${res.order.mpCost} MP required).`);
+          } else {
+              this.battleWindow.appendLog("Order could not be issued.");
+          }
+          AudioAdapter.play('UI_ERROR');
+          return;
+      }
+
+      this.battleBusy = true;
+      this.actionTakenThisTurn = true;
+      if (this.battleManager.state) this.battleManager.state.actionTakenThisTurn = true;
+      this.disableActionButtons();
+      this.battleWindow.btnRound.disabled = true;
+      this.battleWindow.btnFlee.disabled = true;
+      AudioAdapter.play(orderId === 'mend' ? 'HEAL' : 'UI_SELECT');
+
+      await this.animateEvents(res.events);
+      this.battleBusy = false;
+      if (!this.battleManager.isBattleFinished) {
+          this.battleWindow.btnRound.disabled = false;
+          this.battleWindow.btnFlee.disabled = false;
+      }
+      this.renderBattleAscii();
+      this.sceneManager.previous()?.updateParty?.();
   }
 
   async processItemAction(item, target) {
@@ -334,11 +393,14 @@ export class Scene_Battle extends Scene_Base {
   disableActionButtons() {
       this.battleWindow.btnFormation.classList.add('disabled');
       this.battleWindow.btnItem.classList.add('disabled');
+      if (this.battleWindow.btnOrder) this.battleWindow.btnOrder.classList.add('disabled');
+      this.battleWindow.hideCommanderOrders();
   }
 
   enableActionButtons() {
       this.battleWindow.btnFormation.classList.remove('disabled');
       this.battleWindow.btnItem.classList.remove('disabled');
+      if (this.battleWindow.btnOrder) this.battleWindow.btnOrder.classList.remove('disabled');
   }
 
   /**

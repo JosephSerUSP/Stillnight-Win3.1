@@ -115,6 +115,13 @@ export class BattleAdapter {
     return events;
   }
 
+  executeCommanderOrder(orderId, options = {}) {
+    if (!this.state) return { ok: false, reason: 'no_battle', events: [] };
+    const result = this.system.executeCommanderOrder(this.state, orderId, options);
+    this._sync();
+    return result;
+  }
+
   applyBattleStartPassives() {
     if (!this.state) return [];
     const events = this.system.applyBattleStartPassives(this.state);

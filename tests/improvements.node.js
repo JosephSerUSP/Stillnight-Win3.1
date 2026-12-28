@@ -11,11 +11,11 @@ import { BattleAdapter } from '../src/adapters/battle_adapter.js';
 import { GameSession } from '../src/engine/session/game_session.js';
 import { InterpreterState } from '../src/engine/session/interpreter_state.js';
 import { Registry, createContentCatalog } from '../src/engine/data/registry.js';
-import { RandomWalkGenerator } from '../src/generators/dungeon_generator.js';
+import { RandomWalkGenerator, FixedLayoutGenerator } from '../src/generators/dungeon_generator.js';
 import { TransitionLogic } from '../src/engine/graph/transition.js';
 import { DirectorSystem } from '../src/engine/systems/director.js';
 import { InterpreterSystem } from '../src/engine/systems/interpreter.js';
-import { BattleSystem } from '../src/engine/systems/battle.js';
+import { BattleSystem, COMMANDER_ORDERS } from '../src/engine/systems/battle.js';
 import { skills as authoredSkills } from '../data/skills.js';
 import { passives as authoredPassives } from '../data/passives.js';
 import { runStorage } from '../src/infrastructure/run_storage.js';
@@ -643,4 +643,141 @@ test('Proposal 4: runStorage.summarize handles empty, corrupt, and valid v1 chec
     assert.equal(runStorage.slotKey(3), 'stillnight_save_data_3');
     assert.throws(() => runStorage.slotKey(0), RangeError);
     assert.throws(() => runStorage.slotKey(4), RangeError);
+});
+
+test('RESTORE_COMMANDER_MP refills summoner MP and clears weakened on party members', () => {
+    const party = new Game_Party();
+    const summoner = new Game_Battler(testActors[0]);
+    summoner.mp = 12;
+    const ally = new Game_Battler(testActors[1]);
+    ally.addState('weakened');
+    party.slots[0] = ally;
+    party.slots[4] = summoner;
+
+    const sys = new InterpreterSystem({ rng: new RNG(1) });
+    const state = new InterpreterState();
+    state.start([{ type: 'RESTORE_COMMANDER_MP', message: 'Restored!' }]);
+    const events = sys.runUntilPause(state, { party });
+
+    assert.equal(summoner.mp, summoner.maxMp);
+    assert.equal(ally.isStateAffected('weakened'), false);
+    assert.equal(events.some(e => e.type === 'LOG' && e.text === 'Restored!'), true);
+    assert.equal(events.some(e => e.type === 'PLAY_SOUND' && e.name === 'HEAL'), true);
+});
+
+test('breakable_wall places on interior adjacent wall and breaks after hp hits', () => {
+    const wallDef = {
+        id: 'breakable_wall',
+        type: 'wall',
+        symbol: ' ',
+        cssClass: '',
+        trigger: 'touch',
+        isObstacle: true,
+        placement: 'wall',
+        scripts: { onInteract: [{ type: 'BREAKABLE_WALL', hp: 2 }] }
+    };
+    const gen = new FixedLayoutGenerator({ rng: new RNG(7) });
+    const floor = gen.generate(
+        {
+            title: 'Wall Test',
+            depth: 2,
+            layout: [
+                '#####',
+                '#.#.#',
+                '#...#',
+                '#.S.#',
+                '#####'
+            ],
+            events: [{ id: 'breakable_wall', count: 1 }]
+        },
+        0,
+        [wallDef],
+        [],
+        null,
+        testActors
+    );
+    assert.equal(floor.events.length, 1);
+    const ev = floor.events[0];
+    assert.equal(floor.tiles[ev.y][ev.x], '#');
+    assert.ok(ev.x > 0 && ev.x < 4 && ev.y > 0 && ev.y < 4);
+
+    const sys = new InterpreterSystem({ rng: new RNG(2) });
+    const s1 = new InterpreterState();
+    s1.start(ev.scripts.onInteract, ev);
+    const e1 = sys.runUntilPause(s1, {});
+    assert.equal(ev.hp, 1);
+    assert.equal(e1.some(e => e.type === 'WALL_BROKEN'), false);
+
+    const s2 = new InterpreterState();
+    s2.start(ev.scripts.onInteract, ev);
+    const e2 = sys.runUntilPause(s2, {});
+    assert.equal(ev.hp, 0);
+    assert.equal(e2.some(e => e.type === 'WALL_BROKEN' && e.x === ev.x && e.y === ev.y), true);
+});
+
+test('BattleSystem.executeCommanderOrder handles mend, ward, focus, and insufficient MP', () => {
+    const content = createContentCatalog({
+        actors: testActors,
+        skills: {
+            attack: { id: 'attack', name: 'Attack', element: null, target: 'enemy', effects: [{ type: 'hp_damage', formula: '5' }] },
+            sweep: { id: 'sweep', name: 'Sweep', element: null, target: 'all-enemy', effects: [{ type: 'hp_damage', formula: '3' }] }
+        },
+        elements: {},
+        states: {
+            weakened: { id: 'weakened', name: 'Weakened', duration: 9999, traits: [{ code: 'PARAM_RATE', dataId: 'atk', value: 0.5 }] },
+            ward: { id: 'ward', name: 'Ward', duration: 2, traits: [{ code: 'PARAM_PLUS', dataId: 'def', value: 6 }] },
+            focus: { id: 'focus', name: 'Focus', duration: 2, traits: [{ code: 'PARAM_RATE', dataId: 'atk', value: 1.25 }, { code: 'CRI', value: 0.15 }] }
+        },
+        items: []
+    });
+
+    const sys = new BattleSystem({ rng: new RNG(11), content });
+    const summoner = new Game_Battler({ id: 'sum', name: 'Alex', role: 'Summoner', maxHp: 30, maxMp: 100 });
+    const allyA = new Game_Battler({ id: 'a', name: 'Pixie', role: 'Healer', maxHp: 20, skills: ['attack'] });
+    const allyB = new Game_Battler({ id: 'b', name: 'Imp', role: 'Attacker', maxHp: 20, skills: ['sweep'] });
+    allyA.hp = 8;
+    allyA.states.push({ id: 'weakened', turns: 9999 });
+    const party = new Game_Party();
+    party.slots[0] = allyA;
+    party.slots[1] = allyB;
+    party.slots[4] = summoner;
+
+    const strongEnemy = new Game_Battler({ id: 'e1', name: 'Strong', maxHp: 30, skills: ['attack'] }, 1, true);
+    const weakEnemy = new Game_Battler({ id: 'e2', name: 'Weak', maxHp: 10, skills: ['attack'] }, 1, true);
+    const state = sys.createSession({ party, enemies: [strongEnemy, weakEnemy] });
+    state.turnQueue = [
+        { battler: allyA, isEnemy: false, action: { subject: allyA, skillId: 'attack', target: strongEnemy } },
+        { battler: allyB, isEnemy: false, action: { subject: allyB, skillId: 'sweep', target: strongEnemy } }
+    ];
+
+    // Mend heals lowest-ratio ally & clears weakened
+    const mend = sys.executeCommanderOrder(state, 'mend');
+    assert.equal(mend.ok, true);
+    assert.equal(summoner.mp, 100 - COMMANDER_ORDERS.mend.mpCost);
+    assert.equal(allyA.hp, 15);
+    assert.equal(allyA.isStateAffected('weakened'), false);
+
+    // Ward shields all living active allies
+    const ward = sys.executeCommanderOrder(state, 'ward');
+    assert.equal(ward.ok, true);
+    assert.equal(summoner.mp, 100 - COMMANDER_ORDERS.mend.mpCost - COMMANDER_ORDERS.ward.mpCost);
+    assert.equal(allyA.isStateAffected('ward'), true);
+    assert.equal(allyB.isStateAffected('ward'), true);
+    assert.equal(summoner.isStateAffected('ward'), true);
+
+    // Focus buffs creatures & retargets single-target offensive queued action to weakest enemy
+    const focus = sys.executeCommanderOrder(state, 'focus');
+    assert.equal(focus.ok, true);
+    assert.equal(summoner.mp, 5);
+    assert.equal(allyA.isStateAffected('focus'), true);
+    assert.equal(allyB.isStateAffected('focus'), true);
+    assert.equal(summoner.isStateAffected('focus'), false);
+    assert.equal(state.turnQueue[0].action.target, weakEnemy);
+    assert.equal(state.turnQueue[1].action.target, strongEnemy); // AoE stays untouched
+
+    // Insufficient MP rejected cleanly without mutating MP
+    const denied = sys.executeCommanderOrder(state, 'focus');
+    assert.equal(denied.ok, false);
+    assert.equal(denied.reason, 'insufficient_mp');
+    assert.equal(summoner.mp, 5);
 });

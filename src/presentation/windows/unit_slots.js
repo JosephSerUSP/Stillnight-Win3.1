@@ -6,7 +6,9 @@ const STATE_ABBREV = {
     sleep: 'SLP',
     regen: 'RGN',
     berserk: 'BRK',
-    weakened: 'WKN'
+    weakened: 'WKN',
+    ward: 'WRD',
+    focus: 'FCS'
 };
 
 /**
