@@ -1358,6 +1358,46 @@ input:checked + .toggle-slider:before {
     flex-shrink: 0;
 }
 
+/* ===== Win3.1 Minimized Restore Tray & Focus/State Polish ===== */
+.desktop-tray {
+    position: fixed;
+    left: 12px;
+    bottom: 12px;
+    z-index: 1000;
+}
+.desktop-tray[hidden] {
+    display: none;
+}
+.desktop-tray-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    font-weight: bold;
+}
+
+.win-btn:focus-visible,
+.menu-toggle:focus-visible,
+.menu-item:focus-visible,
+.party-slot:focus-visible {
+    outline: 1px dotted var(--text-main);
+    outline-offset: -3px;
+}
+
+button.win-btn:disabled {
+    color: var(--bezel-dark);
+    text-shadow: 1px 1px 0 var(--bezel-light);
+    cursor: default;
+    opacity: 0.75;
+}
+
+.save-slot-row:hover {
+    border-color: var(--text-main);
+}
+.party-slot:hover {
+    border-color: var(--text-main);
+}
+
 .epilogue-body { display: flex; flex-direction: column; gap: 6px; max-height: 66vh; overflow-y: auto; }
 .epilogue-image { display: block; width: 100%; image-rendering: pixelated; box-sizing: border-box; border: 1px solid var(--bezel-dark); }
 .epilogue-text.terminal-style { height: auto; flex-shrink: 0; padding: 4px 10px; }

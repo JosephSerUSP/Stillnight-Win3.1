@@ -13,10 +13,21 @@ import { exposeGlobals } from "./debug_tools.js";
  */
 function wireTitleBarButtons(sceneManager) {
   const frame = document.querySelector(".win-window");
+  const titleBar = document.querySelector(".title-bar");
+  const tray = document.getElementById("desktop-tray");
+  const btnRestore = document.getElementById("btn-restore-app");
   const btnTheme = document.getElementById("btn-theme");
   const btnMinimize = document.getElementById("btn-minimize");
   const btnMaximize = document.getElementById("btn-maximize");
   const btnClose = document.getElementById("btn-close");
+
+  const setMinimized = (minimized) => {
+    frame?.classList.remove("win-window--maximized");
+    frame?.classList.toggle("win-window--minimized", minimized);
+    if (tray) tray.hidden = !minimized;
+    if (minimized) btnRestore?.focus();
+    else btnMinimize?.focus();
+  };
 
   btnTheme?.addEventListener("click", () => {
     ThemeManager.cycleTheme();
@@ -24,14 +35,28 @@ function wireTitleBarButtons(sceneManager) {
   });
 
   btnMinimize?.addEventListener("click", () => {
-    frame?.classList.remove("win-window--maximized");
-    frame?.classList.toggle("win-window--minimized");
+    setMinimized(!frame?.classList.contains("win-window--minimized"));
+    AudioAdapter.play('UI_SELECT');
+  });
+
+  btnRestore?.addEventListener("click", () => {
+    setMinimized(false);
     AudioAdapter.play('UI_SELECT');
   });
 
   btnMaximize?.addEventListener("click", () => {
-    frame?.classList.remove("win-window--minimized");
+    if (frame?.classList.contains("win-window--minimized")) setMinimized(false);
     frame?.classList.toggle("win-window--maximized");
+    AudioAdapter.play('UI_SELECT');
+  });
+
+  titleBar?.addEventListener("dblclick", (e) => {
+    if (e.target.closest(".sys-buttons")) return;
+    if (frame?.classList.contains("win-window--minimized")) {
+      setMinimized(false);
+    } else {
+      frame?.classList.toggle("win-window--maximized");
+    }
     AudioAdapter.play('UI_SELECT');
   });
 
