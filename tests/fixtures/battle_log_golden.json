@@ -16,8 +16,10 @@
   },
   {
     "type": "damage",
-    "value": 10,
-    "msg": "  Ooze takes 10 damage.",
+    "value": 11,
+    "hpBefore": 18,
+    "hpAfter": 7,
+    "msg": "  Ooze takes 11 damage.",
     "targetName": "Ooze"
   },
   {
@@ -34,13 +36,15 @@
   {
     "type": "damage",
     "value": 5,
+    "hpBefore": 18,
+    "hpAfter": 13,
     "msg": "  Ooze takes 5 damage.",
     "targetName": "Ooze"
   },
   {
     "type": "battler_act",
     "name": "Ooze",
-    "hp": 8
+    "hp": 7
   },
   {
     "type": "use_skill",
@@ -50,8 +54,10 @@
   },
   {
     "type": "damage",
-    "value": 9,
-    "msg": "  Skeleton takes 9 damage.",
+    "value": 10,
+    "hpBefore": 26,
+    "hpAfter": 16,
+    "msg": "  Skeleton takes 10 damage.",
     "targetName": "Skeleton"
   },
   {
@@ -68,6 +74,8 @@
   {
     "type": "damage",
     "value": 1,
+    "hpBefore": 18,
+    "hpAfter": 17,
     "msg": "  Alex takes 1 damage.",
     "targetName": "Alex"
   },
@@ -88,14 +96,16 @@
   },
   {
     "type": "damage",
-    "value": 10,
-    "msg": "  Ooze takes 10 damage.",
+    "value": 11,
+    "hpBefore": 13,
+    "hpAfter": 2,
+    "msg": "  Ooze takes 11 damage.",
     "targetName": "Ooze"
   },
   {
     "type": "battler_act",
     "name": "Skeleton",
-    "hp": 17
+    "hp": 16
   },
   {
     "type": "use_skill",
@@ -105,14 +115,16 @@
   },
   {
     "type": "damage",
-    "value": 8,
-    "msg": "  Ooze takes 8 damage.",
+    "value": 7,
+    "hpBefore": 7,
+    "hpAfter": 0,
+    "msg": "  Ooze takes 7 damage.",
     "targetName": "Ooze"
   },
   {
     "type": "battler_act",
     "name": "Ooze",
-    "hp": 3
+    "hp": 2
   },
   {
     "type": "use_skill",
@@ -123,6 +135,8 @@
   {
     "type": "damage",
     "value": 8,
+    "hpBefore": 17,
+    "hpAfter": 9,
     "msg": "  Alex takes 8 damage.",
     "targetName": "Alex"
   },
@@ -143,8 +157,10 @@
   },
   {
     "type": "damage",
-    "value": 3,
-    "msg": "  Ooze takes 3 damage.",
+    "value": 2,
+    "hpBefore": 2,
+    "hpAfter": 0,
+    "msg": "  Ooze takes 2 damage.",
     "targetName": "Ooze"
   },
   {

@@ -1,0 +1,460 @@
+import './setup.js';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { rng } from '../src/core/rng.js';
+import { escapeHtml, sanitizeAssetKey, pickWeighted, evaluateFormula } from '../src/core/utils.js';
+import { findPath } from '../src/core/pathfinding.js';
+import { advanceChaser } from '../src/engine/rules/exploration.js';
+import { calculateElementMultiplier } from '../src/engine/rules/elements.js';
+import { BattleAdapter } from '../src/adapters/battle_adapter.js';
+import { GameSession } from '../src/engine/session/game_session.js';
+import { InterpreterState } from '../src/engine/session/interpreter_state.js';
+import { Registry } from '../src/engine/data/registry.js';
+import { TransitionLogic } from '../src/engine/graph/transition.js';
+import { DirectorSystem } from '../src/engine/systems/director.js';
+import { InterpreterSystem } from '../src/engine/systems/interpreter.js';
+import { BattleSystem } from '../src/engine/systems/battle.js';
+import { ProgressionSystem } from '../src/engine/systems/progression.js';
+import { EncounterRules } from '../src/engine/rules/encounter_rules.js';
+import { EffectSystem } from '../src/engine/rules/effects.js';
+import { SessionSerializer } from '../src/engine/session/serializer.js';
+import { Game_Party } from '../src/objects/party.js';
+import { Game_Battler } from '../src/objects/battler.js';
+
+const testActors = [
+    { id: 'summoner', name: 'Alex', role: 'Summoner', maxHp: 30, maxMp: 50, skills: ['attack'] },
+    { id: 'pixie', name: 'Pixie', role: 'Healer', maxHp: 20, elements: ['Light'], skills: ['attack'], evolutions: [{ level: 6, evolvesTo: 'highPixie' }] },
+    { id: 'imp', name: 'Imp', role: 'Attacker', maxHp: 20, elements: ['Dark'], skills: ['attack'], passives: [{ id: 'init', traits: [{ code: 'INITIATIVE', value: 1 }] }] },
+    { id: 'guard', name: 'Guard', role: 'Tank', maxHp: 20, elements: [], skills: ['attack'], passives: [{ id: 'rg', traits: [{ code: 'REAR_GUARD', value: 1 }] }] }
+];
+Registry.set('actors', testActors);
+Registry.set('elements', {
+    Light: { strong: ['Dark'], weak: ['Bone'] },
+    Dark: { strong: ['Light'], weak: ['Light'] }
+});
+
+test('TransitionLogic evaluates compound comma-separated conditions', () => {
+    const session = {
+        party: {
+            storyFlags: { met: true },
+            inventory: [{ id: 'shattered_blade' }],
+            hasItem: (id) => id === 'shattered_blade'
+        },
+        quests: {
+            active: [{ id: 'shattered_blade_recovery', acceptedAt: 1 }],
+            completed: []
+        }
+    };
+    assert.equal(TransitionLogic.evaluate('questStatus:shattered_blade_recovery:active, hasItem:shattered_blade', session), true);
+    assert.equal(TransitionLogic.evaluate('questStatus:shattered_blade_recovery:active, hasItem:missing', session), false);
+    assert.equal(TransitionLogic.evaluate('flag:met, !flag:other', session), true);
+});
+
+test('DirectorSystem filters choice conditions and breaks router cycles', () => {
+    const director = new DirectorSystem();
+    const session = { party: { storyFlags: { secret: false }, inventory: [], variables: {} }, quests: { active: [], completed: [] } };
+    let rendered = null;
+    let ended = false;
+    director.start('test', {
+        initialNode: 'choice',
+        nodes: {
+            choice: {
+                type: 'CHOICE',
+                options: [
+                    { label: 'Hidden', condition: 'flag:secret', target: 'secretNode' },
+                    { label: 'Shown', target: 'shownNode' }
+                ]
+            },
+            secretNode: { type: 'TEXT', content: 'secret' },
+            shownNode: { type: 'TEXT', content: 'shown' }
+        }
+    }, session, { onNode: n => { rendered = n; }, onEnd: () => { ended = true; } });
+    assert.deepEqual(rendered.options.map(o => o.label), ['Shown']);
+    assert.equal(rendered.options[0]._optionIndex, 1);
+    director.handleInput({ type: 'OPTION_SELECTED', index: rendered.options[0]._optionIndex });
+    assert.equal(rendered.content, 'shown');
+    assert.equal(ended, false);
+
+    // Cycle guard
+    let cycleEnded = false;
+    director.start('loop', {
+        initialNode: 'a',
+        nodes: {
+            a: { type: 'ROUTER', next: 'b' },
+            b: { type: 'ROUTER', next: 'a' }
+        }
+    }, session, { onNode: () => {}, onEnd: () => { cycleEnded = true; } });
+    assert.equal(cycleEnded, true);
+});
+
+test('InterpreterSystem pauses on WAIT and implements TAKE_ITEM', () => {
+    const system = new InterpreterSystem();
+    const party = new Game_Party();
+    party.addItem({ id: 'hp_tonic', name: 'HP Tonic', type: 'consumable' }, 2);
+    const state = new InterpreterState();
+    state.start([
+        { type: 'TAKE_ITEM', itemId: 'hp_tonic', qty: 1 },
+        { type: 'WAIT', duration: 250 },
+        { type: 'LOG', text: 'after wait' }
+    ]);
+
+    const first = system.runUntilPause(state, { party });
+    assert.equal(party.inventory.length, 1);
+    assert.equal(state.waitMode, 'time');
+    assert.equal(state.waitValue, 250);
+    assert.equal(first.some(e => e.text === 'after wait'), false);
+
+    state.waitMode = null;
+    const second = system.runUntilPause(state, { party });
+    assert.equal(second.some(e => e.text === 'after wait'), true);
+});
+
+test('BattleSystem deducts consumables from party inventory and reads Registry.get("elements")', () => {
+    const party = new Game_Party();
+    const summoner = new Game_Battler(testActors[0]);
+    const pixie = new Game_Battler(testActors[1]);
+    pixie.hp = 5;
+    party.slots[0] = pixie;
+    party.slots[4] = summoner;
+    party.inventory.push({ id: 'tonic', name: 'Tonic', type: 'consumable', effects: [{ type: 'hp_heal', value: 10 }] });
+
+    const system = new BattleSystem();
+    const enemy = new Game_Battler(testActors[2], 1, true);
+    const state = system.createSession({ party, enemies: [enemy] });
+
+    const events = system.executeAction(state, { subject: summoner, target: pixie, itemId: 'tonic', item: party.inventory[0] });
+    assert.equal(party.inventory.length, 0);
+    assert.equal(pixie.hp, 15);
+    assert.equal(events.some(e => e.type === 'heal' && e.msg.includes('10 HP')), true);
+
+    assert.equal(system._elementMultiplier(['Light'], ['Dark']), 1.5);
+    assert.equal(system._elementMultiplier(['Dark'], ['Light']), 1.5);
+});
+
+test('Game_Battler.onTurnStart does not crash without window.dataManager', () => {
+    const battler = new Game_Battler(testActors[1]);
+    battler.states.push({ id: 'regen', turns: 1 });
+    const events = battler.onTurnStart([battler], [], {});
+    assert.equal(events.some(e => e.type === 'state_remove'), true);
+});
+
+test('EncounterRules supports single encounter id and fixed back-row REAR_GUARD slots', () => {
+    rng.seed(1);
+    const party = new Game_Party();
+    party.slots[0] = new Game_Battler(testActors[1]);
+    party.slots[2] = new Game_Battler(testActors[3]); // Rear Guard in back row
+    party.slots[4] = new Game_Battler(testActors[0]);
+    const eventData = { encounterData: { id: 'imp' } };
+    const blocked = EncounterRules.determineInitiative(party, eventData, testActors);
+    assert.equal(blocked.isSneakAttack, undefined);
+
+    // Move Rear Guard out of back row and test single-id enemy initiative
+    party.slots[2] = null;
+    party.slots[1] = new Game_Battler(testActors[3]);
+    rng.seed(42);
+    const sneak = EncounterRules.determineInitiative(party, eventData, testActors);
+    assert.equal(sneak.isSneakAttack, true);
+});
+
+test('ProgressionSystem allows evolution at the exact required level', () => {
+    const pixie = new Game_Battler(testActors[1]);
+    pixie.level = 6;
+    assert.equal(ProgressionSystem.getEvolutionStatus(pixie).status, 'AVAILABLE');
+    pixie.level = 5;
+    assert.equal(ProgressionSystem.getEvolutionStatus(pixie).status, 'LOCKED');
+});
+
+test('EffectSystem guards missing source on hp_drain and honors zero add_status chance', () => {
+    const target = new Game_Battler(testActors[1]);
+    const drain = EffectSystem.apply('hp_drain', 5, null, target, {});
+    assert.equal(drain.value, 5);
+    assert.equal(target.hp, 15);
+    const status = EffectSystem.apply('add_status', { id: 'poison', chance: 0 }, target, target, {});
+    assert.equal(status, null);
+});
+
+test('Game_Party averageLevel, hasEmptySlot, and equipItem HP clamping work properly', () => {
+    const party = new Game_Party();
+    for (let i = 0; i < party.MAX_MEMBERS; i++) {
+        if (i === 4) continue;
+        party.slots[i] = new Game_Battler(testActors[1]);
+    }
+    assert.equal(party.hasEmptySlot(), false); // slot 4 is reserved for Summoner
+
+    const hero = party.slots[0];
+    hero.level = 5;
+    assert.ok(party.averageLevel >= 1);
+
+    const charm = { id: 'hp_charm', name: 'HP Charm', type: 'equipment', traits: [{ code: 'PARAM_PLUS', dataId: 'maxHp', value: 10 }] };
+    party.inventory.push(charm);
+    assert.equal(party.equipItem(hero, charm).success, true);
+    hero.hp = hero.maxHp;
+    assert.equal(party.equipItem(hero, null).success, true);
+    assert.equal(hero.hp, hero.maxHp);
+});
+
+test('SessionSerializer persists RNG state and deep-clones nested data', () => {
+    rng.seed(999);
+    rng.next();
+    const party = new Game_Party();
+    party.slots[4] = new Game_Battler(testActors[0]);
+    party.storyFlags.alpha = true;
+    const json = SessionSerializer.toJSON({ party, exploration: null, battle: null, interpreter: null });
+    party.storyFlags.alpha = false;
+    assert.equal(json.party.storyFlags.alpha, true);
+
+    const expectedNext = rng.next();
+    const restored = SessionSerializer.fromJSON(json);
+    assert.equal(rng.setState(restored.rng), true);
+    assert.equal(rng.next(), expectedNext);
+});
+
+test('escapeHtml, sanitizeAssetKey, and pickWeighted behave safely', () => {
+    assert.equal(escapeHtml('<img src=x onerror="alert(1)">'), '&lt;img src=x onerror=&quot;alert(1)&quot;&gt;');
+    assert.equal(sanitizeAssetKey("pixie');background:url(evil"), '');
+    assert.equal(sanitizeAssetKey('NPC_Alicia'), 'NPC_Alicia');
+    rng.seed(7);
+    assert.equal(pickWeighted([{ id: 'zero', weight: 0 }, { id: 'only', weight: 5 }]).id, 'only');
+});
+
+test('EffectSystem supports mp_heal and remove_status effects used by pub drinks', () => {
+    const summoner = new Game_Battler(testActors[0]);
+    summoner.mp = 10;
+    summoner.states.push({ id: 'weakened', turns: 3 });
+
+    const mpResult = EffectSystem.apply('mp_heal', 25, null, summoner, {});
+    assert.equal(mpResult.type, 'mp_heal');
+    assert.equal(mpResult.value, 25);
+    assert.equal(summoner.mp, 35);
+    assert.match(EffectSystem.getPreview('mp_heal', 10, summoner, null), /MP: 35\/50 -> 45\/50/);
+
+    const cure = EffectSystem.apply('remove_status', 'weakened', null, summoner, {});
+    assert.equal(cure.type, 'state_remove');
+    assert.equal(cure.status, 'weakened');
+    assert.equal(summoner.isStateAffected('weakened'), false);
+    assert.equal(EffectSystem.apply('remove_status', 'weakened', null, summoner, {}), null);
+    assert.equal(EffectSystem.getPreview('remove_status', 'weakened', summoner, null), 'Cures weakened');
+});
+
+test('InterpreterSystem handles MUSIC and SET_STATUS shrine commands', () => {
+    const system = new InterpreterSystem();
+    const state = new InterpreterState();
+    state.start([
+        { type: 'MUSIC', name: 'emotional2_sadNostalgic' },
+        { type: 'SET_STATUS', text: 'Nostalgic...' }
+    ]);
+    const events = system.runUntilPause(state, { party: new Game_Party() });
+    assert.deepEqual(events, [
+        { type: 'PLAY_MUSIC', name: 'emotional2_sadNostalgic' },
+        { type: 'SET_STATUS', text: 'Nostalgic...' }
+    ]);
+});
+
+test('evaluateFormula evaluates arithmetic safely without dynamic code execution', () => {
+    assert.equal(evaluateFormula('6 + 1.2 * a.level', { level: 5 }), 12);
+    assert.equal(evaluateFormula('(a.atk + b.def) * 2 - 3', { atk: 4 }, { def: 3 }), 11);
+    assert.equal(evaluateFormula('Math.floor(-5 / 2)', {}), -3);
+    assert.equal(evaluateFormula('a.constructor.constructor("return 1")()', { level: 1 }), 0);
+    assert.equal(evaluateFormula('globalThis.process', {}), 0);
+    assert.equal(evaluateFormula('10 / 0', {}), 0);
+});
+
+test('BattleAdapter passes fixed 4-slot party array so PARASITE never drains the Summoner', () => {
+    const party = new Game_Party();
+    const parasite = new Game_Battler({
+        id: 'larva', name: 'Larva', maxHp: 20, level: 1,
+        passives: [{ id: 'parasite', traits: [{ code: 'PARASITE', value: 5 }] }]
+    });
+    parasite.hp = 10;
+    const summoner = new Game_Battler(testActors[0]);
+    summoner.hp = 30;
+    party.slots[1] = parasite; // slot 0 empty
+    party.slots[4] = summoner;
+
+    const adapter = new BattleAdapter(party, new BattleSystem());
+    adapter.setup([], 0, 0);
+    const events = adapter.startTurn({ battler: parasite, index: 1, isEnemy: false });
+    assert.equal(events.some(e => e.type === 'passive_drain'), false);
+    assert.equal(summoner.hp, 30);
+});
+
+test('advanceChaser does not stack onto another enemy tile', () => {
+    const floor = {
+        tiles: Array.from({ length: 5 }, () => Array(5).fill('.')),
+        events: [
+            { x: 2, y: 2, type: 'enemy', behavior: 'chase', hidden: false, isObstacle: false },
+            { x: 1, y: 2, type: 'enemy', behavior: 'chase', hidden: false, isObstacle: false }
+        ]
+    };
+    const [chaser] = floor.events;
+    advanceChaser(chaser, floor, 0, 2);
+    assert.equal(chaser.x === 1 && chaser.y === 2, false);
+});
+
+test('SessionSerializer reconnects battle turnQueue references and preserves boss phases', () => {
+    Registry.set('skills', { attack: { id: 'attack', name: 'Attack', target: 'enemy', effects: [] } });
+    const party = new Game_Party();
+    const hero = new Game_Battler(testActors[1]);
+    party.slots[0] = hero;
+    party.slots[4] = new Game_Battler(testActors[0]);
+
+    const boss = new Game_Battler({ id: 'eternalWarden', name: 'Eternal Warden', maxHp: 180, level: 8, skills: ['attack'] }, 8, true);
+    boss.phase = 1;
+    boss.patternStep = 2;
+
+    const battle = {
+        round: 2,
+        tileX: 3,
+        tileY: 4,
+        isSneakAttack: false,
+        result: null,
+        participants: { party, enemies: [boss] },
+        turnQueue: [{
+            battler: hero,
+            index: 0,
+            isEnemy: false,
+            totalSpeed: 5,
+            action: { subject: hero, target: boss, skillId: 'attack', speed: 5, item: Registry.getSkill('attack') }
+        }]
+    };
+
+    const json = SessionSerializer.toJSON({ party, battle, exploration: null, interpreter: null });
+    const restored = SessionSerializer.fromJSON(json);
+    const restoredHero = restored.party.slots[0];
+    const restoredBoss = restored.battle.participants.enemies[0];
+
+    assert.equal(restoredBoss.phase, 1);
+    assert.equal(restoredBoss.patternStep, 2);
+    assert.equal(restored.battle.turnQueue[0].battler, restoredHero);
+    assert.equal(restored.battle.turnQueue[0].action.target, restoredBoss);
+    assert.equal(restored.battle.turnQueue[0].action.subject, restoredHero);
+    assert.equal(restored.battle.turnQueue[0].action.item.id, 'attack');
+});
+
+test('findPath computes shortest BFS path around obstacles', () => {
+    const blocked = new Set(['1,0', '1,1']);
+    const path = findPath(3, 3, (x, y) => !blocked.has(`${x},${y}`), { x: 0, y: 0 }, { x: 2, y: 0 });
+    assert.deepEqual(path[0], { x: 0, y: 0 });
+    assert.deepEqual(path[path.length - 1], { x: 2, y: 0 });
+    assert.equal(path.length, 7);
+});
+
+test('Track A: unified 5-color elements, poison DoT, sleep restriction, and wake-on-damage', () => {
+    const chart = {
+        Red: { strong: ['Green'], weak: ['Blue'] },
+        Green: { strong: ['Blue'], weak: ['Red'] },
+        Blue: { strong: ['Red'], weak: ['Green'] },
+        White: { strong: ['Black'], weak: ['Black'] },
+        Black: { strong: ['White'], weak: ['White'] }
+    };
+    assert.equal(calculateElementMultiplier(['Red'], ['Green'], chart), 1.5);
+    assert.equal(calculateElementMultiplier(['Red'], ['Blue'], chart), 0.75);
+    assert.equal(calculateElementMultiplier(['White'], ['Black'], chart), 1.5);
+
+    Registry.set('states', {
+        sleep: { id: 'sleep', name: 'Sleep', restriction: 4, duration: 3, removeAtDamage: true, traits: [] },
+        poison: { id: 'poison', name: 'Poison', duration: 3, traits: [{ code: 'HRG', value: -0.1 }] }
+    });
+    Registry.set('skills', {
+        attack: { id: 'attack', name: 'Attack', target: 'enemy', effects: [{ type: 'hp_damage', formula: '5' }] }
+    });
+
+    const party = new Game_Party();
+    const sleeper = new Game_Battler({ id: 'hero', name: 'Sleeper', maxHp: 30, level: 1, skills: ['attack'] });
+    const enemy = new Game_Battler({ id: 'foe', name: 'Foe', maxHp: 30, level: 1, skills: ['attack'] }, 1, true);
+    party.slots[0] = sleeper;
+    party.slots[4] = new Game_Battler(testActors[0]);
+    sleeper.addState('sleep');
+
+    const sys = new BattleSystem();
+    const state = sys.createSession({ party, enemies: [enemy] });
+    const skipped = sys.executeAction(state, { subject: sleeper, target: enemy, skillId: 'attack', item: Registry.getSkill('attack') });
+    assert.equal(skipped[0].type, 'restricted');
+    assert.equal(enemy.hp, 30);
+
+    // Waking on damage
+    const wakeEvents = sys.executeAction(state, { subject: enemy, target: sleeper, skillId: 'attack', item: Registry.getSkill('attack') });
+    assert.equal(wakeEvents.some(e => e.type === 'state_remove' && e.status === 'sleep'), true);
+    assert.equal(sleeper.isStateAffected('sleep'), false);
+
+    // Poison DoT via negative HRG
+    const poisoned = new Game_Battler({ id: 'p', name: 'Poisoned', maxHp: 50, level: 1 });
+    poisoned.addState('poison');
+    const dotEvents = poisoned.onTurnStart([poisoned], [], { states: Registry.get('states') });
+    assert.equal(dotEvents.some(e => e.type === 'damage' && e.value === 5), true);
+    assert.equal(poisoned.hp, 45);
+});
+
+test('Track A: BattleSystem owns battle-start passives, flee, rewards, and post-battle heal', () => {
+    const party = new Game_Party();
+    const scout = new Game_Battler({
+        id: 'scout', name: 'Scout', maxHp: 30, level: 1,
+        passives: [
+            { id: 'amb', traits: [{ code: 'BATTLE_START_DAMAGE', value: 4 }] },
+            { id: 'pbh', traits: [{ code: 'POST_BATTLE_HEAL', value: 3 }] },
+            { id: 'gd', traits: [{ code: 'GOLD_DIGGER', value: 10 }] }
+        ]
+    });
+    scout.hp = 10;
+    party.slots[0] = scout;
+    party.slots[4] = new Game_Battler(testActors[0]);
+    const foe = new Game_Battler({ id: 'slime', name: 'Slime', maxHp: 10, level: 1, gold: 5, expGrowth: 4 }, 1, true);
+    const sys = new BattleSystem();
+    const state = sys.createSession({ party, enemies: [foe] });
+
+    const startEvents = sys.applyBattleStartPassives(state);
+    assert.equal(startEvents.some(e => e.type === 'damage' && e.value === 4), true);
+    assert.equal(foe.hp, 6);
+
+    const rewards = sys.calculateRewards(state, []);
+    assert.equal(rewards.totalGold, 15);
+    const claim = sys.claimVictoryRewards(state, rewards);
+    assert.equal(party.gold, 15);
+    assert.equal(scout.hp, 13);
+    assert.equal(claim.passiveMessages.length, 1);
+
+    assert.equal(BattleSystem.getFleeChance(party), 0.5);
+});
+
+test('Track B & C: GameSession, ProgressionSystem.evolve/sacrifice, and battle/dialogue checkpoint round-trip', () => {
+    const party = new Game_Party();
+    const pixie = new Game_Battler(testActors[1]);
+    party.slots[0] = pixie;
+    party.slots[4] = new Game_Battler(testActors[0]);
+    party.gold = 100;
+
+    const evoResult = ProgressionSystem.evolve(party, pixie, new Game_Battler({ id: 'highPixie', name: 'High Pixie', maxHp: 30, level: 6 }), { gold: 25 });
+    assert.equal(evoResult.ok, true);
+    assert.equal(party.gold, 75);
+    assert.equal(party.slots[0].name, 'High Pixie');
+
+    assert.equal(ProgressionSystem.sacrifice(party, party.summoner, 999).ok, false);
+    const sac = ProgressionSystem.sacrifice(party, party.slots[0], 40);
+    assert.equal(sac.ok, true);
+    assert.equal(party.gold, 115);
+
+    // Dialogue cursor + GameSession serialization
+    const session = new GameSession({ party, interpreter: new InterpreterState() });
+    session.setDialogueCursor({ graphId: 'npc_alicia', currentNodeId: 'talk_hub', history: ['root_router'], returnStack: [] });
+    const json = SessionSerializer.toJSON(session);
+    const restored = SessionSerializer.fromJSON(json);
+    assert.equal(restored instanceof GameSession, true);
+    assert.deepEqual(restored.interpreter.dialogue, { graphId: 'npc_alicia', currentNodeId: 'talk_hub', history: ['root_router'], returnStack: [] });
+});
+
+test('InterpreterSystem GIVE_ITEM supports itemType random and excludes key/quest items', () => {
+    rng.seed(123);
+    const system = new InterpreterSystem();
+    const party = new Game_Party();
+    const items = [
+        { id: 'guild_key', name: 'Guild Key', type: 'key' },
+        { id: 'shattered_blade', name: 'Shattered Blade', type: 'quest' },
+        { id: 'hp_tonic', name: 'HP Tonic', type: 'consumable' }
+    ];
+    const state = new InterpreterState();
+    state.start([{ type: 'GIVE_ITEM', itemType: 'random' }]);
+    const events = system.runUntilPause(state, { party, dataManager: { items } });
+    assert.equal(party.inventory.length, 1);
+    assert.equal(party.inventory[0].id, 'hp_tonic');
+    assert.equal(events.some(e => e.type === 'LOG' && e.text.includes('HP Tonic')), true);
+});

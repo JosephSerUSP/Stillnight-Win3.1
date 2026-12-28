@@ -107,5 +107,17 @@ Coverage: `tests/finale.node.js` and `tests/finale.spec.js`.
 
 ### Remaining ownership gaps
 
-- **Combat and dialogue continuation.** `Scene_Battle` constructs its own battle adapter and `InterpreterAdapter.executeSequence` creates a local execution state. The battle serializer shallow-copies a turn queue containing battler references. Supporting suspension here requires a queue that reconnects to restored participants and a resumable dialogue cursor. The current player save contract is an exploration checkpoint.
-- **Random continuation.** The seeded harness pins the RNG for tests. Player checkpoints omit the shared RNG state, so future random encounters and rewards can diverge after loading.
+- **Global singletons**: `rng` and `Registry` remain module-level singletons rather than instance-scoped dependencies threaded into every system call (though `GameSession` now carries `rng` state across checkpoints).
+- **Imperative script mid-wait suspension**: graph-based NPC dialogue cursors and active battle turns now serialize and resume through `GameSession`, whereas imperative multi-step `InterpreterAdapter.executeSequence` async waits still complete in place before unlocking input.
+
+### 3-Track Ontological Refactor (2026-12)
+
+- **Track A — True Combat Ontology**: unified `data/elements.json` onto the 5-color pentagon (`Red`/`Green`/`Blue`/`White`/`Black`) with shared `calculateElementMultiplier` (`src/engine/rules/elements.js`); added `poison` to `data/states.js` with negative-`HRG` DoT; implemented `restriction >= 4` action skipping and `removeAtDamage` wake checks; implemented real `CRI`, `EVA`, `DEF`, and Front/Back (`1.15x`/`0.85x`) row modifiers in `BattleSystem`; emitted `hpBefore`/`hpAfter` deltas from `EffectSystem` for live HP gauge animations; moved battle-start passives, fleeing, victory rewards, and post-battle healing into `BattleSystem` / `BattleAdapter`.
+- **Track B — Engine & Session Sovereignty**: introduced `GameSession` (`src/engine/session/game_session.js`) as the explicit runtime aggregate; moved evolution execution and unit sacrifice rules into `ProgressionSystem`; added `Registry.getPassive()` and made `Game_Battler` Registry-first; stopped `Window_Battle` from mutating domain `target.hidden`; extended `eslint.config.js` engine purity boundaries to cover `src/objects/**`.
+- **Track C — Full Battle & Dialogue Continuation**: wired `session.battle` and `session.interpreter.dialogue` through `BattleAdapter`, `DirectorSystem` (`getCursor` / `resumeFromCursor`), `InterpreterAdapter` (`resumeDialogue`), `SessionSerializer`, `Scene_Battle`, and `Scene_Map` so active NPC conversations and idle battle turns persist and resume cleanly across checkpoints.
+
+### Hardening pass (2026-12)
+
+- **Random continuation**: `RNG` (`src/core/rng.js`) now exposes validated `getState()` / `setState()` snapshots; `SessionSerializer` stores/restores `rng` on version 1 checkpoints (backwards-compatible with older saves lacking `rng`), and remaining gameplay `Math.random()` calls in `TransitionLogic` and `InterpreterSystem` were replaced with the shared PRNG.
+- **Engine boundary cleanup**: removed `window.*` test-global assignments from `src/engine/` modules (`quest_state.js`, `progression.js`, `quest.js`) and centralized them in `src/debug_tools.js`; deleted unused `src/objects/sprites.js` and `src/engine/rules/battle_hooks.js`; removed production reliance on `window.dataManager` in `BattleAdapter`.
+- **Safe formula evaluation & content completeness**: replaced `new Function` in `evaluateFormula` (`src/core/utils.js`) with a pure recursive-descent arithmetic parser; sanitized inline HTML tags in `Window_Event`; implemented `mp_heal`, `remove_status`, `MUSIC`, and `SET_STATUS` for authored pub drinks and shrines; indexed and connected nested Pub NPC graphs (`npc_drunkard`, `pub_alicia`); and hardened `SessionSerializer` battle queue reconnection and deep cloning.

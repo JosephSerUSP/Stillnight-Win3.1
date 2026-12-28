@@ -14,11 +14,12 @@ global.window = {
                     value: 0,
                     setTargetAtTime: () => {}
                 },
-                connect: () => {}
+                connect: () => {},
+                disconnect: () => {}
             };
         }
-        createOscillator() { return { start: () => {}, stop: () => {}, connect: () => {}, type: '', frequency: { value: 0 } }; }
-        createBufferSource() { return { start: () => {}, stop: () => {}, connect: () => {}, playbackRate: { value: 1 }, onended: null }; }
+        createOscillator() { return { start: () => {}, stop: () => {}, connect: () => {}, disconnect: () => {}, type: '', frequency: { value: 0 }, onended: null }; }
+        createBufferSource() { return { start: () => {}, stop: () => {}, connect: () => {}, disconnect: () => {}, playbackRate: { value: 1 }, onended: null }; }
         decodeAudioData() { return Promise.resolve({}); }
         get state() { return 'running'; }
         resume() { return Promise.resolve(); }

@@ -19,7 +19,7 @@ The game **does not** rely on a central "Update Loop" for game logic.
 
 ### 2.3. Run ownership
 
-A run owns a party, quest log and exploration state. `createRun(content)` builds them together. The map scene presents one session at a time. Battle and shop scenes receive its party by reference. Loading a checkpoint binds the desktop to the restored session. Starting a run generates fresh state from the authored content.
+A run is represented by a `GameSession` (`src/engine/session/game_session.js`) owning `party`, `exploration`, `quests`, `record`, optional suspended `battle`, `interpreter` (including resumable graph dialogue `dialogue` cursor), and `rng` state. `createRun(content)` builds them together. The map scene presents one session at a time, and battle/shop scenes receive its party by reference. Loading a checkpoint binds the desktop to the restored `GameSession` and automatically resumes any active battle or NPC dialogue cursor.
 
 ### 2.4. Unified Effect System
 All changes to battler state (Damage, Healing, Buffs, XP) are routed through a unified pipeline:
