@@ -3,15 +3,14 @@ import { AudioAdapter } from "../../adapters/audio_adapter.js";
 import { SettingsAdapter } from "../../adapters/settings_adapter.js";
 import { bestiaryStorage } from "../../infrastructure/bestiary_storage.js";
 import { Window_Battle, Window_Victory, createInteractiveLabel } from "../windows/index.js";
-import { BattleSystem, COMMANDER_ORDERS } from "../../engine/systems/battle.js";
+import { BattleSystem } from "../../engine/systems/battle.js";
 import { BattleAdapter } from "../../adapters/battle_adapter.js";
 import { EncounterAdapter } from "../../adapters/encounter_adapter.js";
 import { Registry } from "../../engine/data/registry.js";
 import { RunSystem } from "../../engine/systems/run.js";
 import { rng } from "../../core/rng.js";
 import { selectBattleScreen } from "../selectors/battle.js";
-import { selectInventory } from "../selectors/inventory.js";
-import { selectPartyHUD } from "../selectors/party.js";
+import { BattleActionController } from "../controllers/battle_action_controller.js";
 
 /**
  * @class Scene_Battle
@@ -52,6 +51,7 @@ export class Scene_Battle extends Scene_Base {
 
     this.battleWindow = new Window_Battle();
     this.windowLayer.addChild(this.battleWindow);
+    this.actions = new BattleActionController(this);
 
     // Use shared windows from Scene_Map
     this.formationWindow = sharedWindows.formation;
@@ -221,192 +221,16 @@ export class Scene_Battle extends Scene_Base {
       }
   }
 
-  onFormationClick() {
-      if (this.actionTakenThisTurn || this.battleBusy) return;
-
-      this.battleWindow.hideCommanderOrders();
-      this.windowManager.push(this.formationWindow);
-
-      const partyView = selectPartyHUD(this.party, this.sceneManager.previous().getContext());
-      this.formationWindow.refresh(partyView,
-          () => {
-             this.renderBattleAscii();
-          },
-          (idx1, idx2) => {
-              this.confirmWindow.titleEl.textContent = "Confirm Swap?";
-              this.confirmWindow.messageEl.textContent = "Swapping members counts as your turn action.";
-              this.windowManager.push(this.confirmWindow);
-
-              this.confirmWindow.btnOk.onclick = () => {
-                  this.windowManager.close(this.confirmWindow);
-
-                  if (this.party.reorderMembers(idx1, idx2)) {
-                      this.windowManager.close(this.formationWindow);
-                      this.actionTakenThisTurn = true;
-                      if (this.battleManager.state) this.battleManager.state.actionTakenThisTurn = true;
-                      this.disableActionButtons();
-                      this.battleWindow.appendLog("Formation changed.");
-                      this.renderBattleAscii();
-                      AudioAdapter.play('UI_SELECT');
-                  }
-              };
-              this.confirmWindow.btnCancel.onclick = () => {
-                  this.windowManager.close(this.confirmWindow);
-                  this.formationWindow.selectedSlotIndex = null;
-                  this.formationWindow.renderFormationGrid();
-              };
-          }
-      );
-  }
-
-  onItemClick() {
-      if (this.actionTakenThisTurn || this.battleBusy) return;
-
-      this.battleWindow.hideCommanderOrders();
-      this.windowManager.push(this.inventoryWindow);
-      const items = selectInventory(this.party);
-      this.inventoryWindow.setup(
-          items,
-          (item, action) => this.onInventoryAction(item, action),
-          null
-      );
-  }
-
-  onOrderClick() {
-      if (this.actionTakenThisTurn || this.battleBusy || this.battleManager?.isBattleFinished) return;
-      if (this.battleWindow.ordersBarEl && !this.battleWindow.ordersBarEl.hidden) {
-          this.battleWindow.hideCommanderOrders();
-          return;
-      }
-      const mp = this.party.summoner?.mp ?? 0;
-      this.battleWindow.showCommanderOrders(
-          Object.values(COMMANDER_ORDERS),
-          mp,
-          (orderId) => this.executeCommanderOrder(orderId)
-      );
-      AudioAdapter.play('UI_SELECT');
-  }
-
-  async executeCommanderOrder(orderId) {
-      if (this.actionTakenThisTurn || this.battleBusy || this.battleManager?.isBattleFinished) return;
-      this.battleWindow.hideCommanderOrders();
-
-      const res = this.battleManager.executeCommanderOrder(orderId);
-      if (!res.ok) {
-          if (res.reason === 'insufficient_mp' && res.order) {
-              this.battleWindow.appendLog(`Not enough Commander MP (${res.order.mpCost} MP required).`);
-          } else {
-              this.battleWindow.appendLog("Order could not be issued.");
-          }
-          AudioAdapter.play('UI_ERROR');
-          return;
-      }
-
-      this.battleWindow.setSpeedScale(SettingsAdapter.battleSpeedScale);
-      this.battleBusy = true;
-      this.actionTakenThisTurn = true;
-      if (this.battleManager.state) this.battleManager.state.actionTakenThisTurn = true;
-      this.disableActionButtons();
-      this.battleWindow.btnRound.disabled = true;
-      this.battleWindow.btnFlee.disabled = true;
-      AudioAdapter.play(orderId === 'mend' ? 'HEAL' : 'UI_SELECT');
-
-      await this.animateEvents(res.events);
-      this.battleBusy = false;
-      if (!this.battleManager.isBattleFinished) {
-          this.battleWindow.btnRound.disabled = false;
-          this.battleWindow.btnFlee.disabled = false;
-      }
-      this.renderBattleAscii();
-      this.sceneManager.previous()?.updateParty?.();
-  }
-
-  async processItemAction(item, target) {
-      // Use Summoner as subject if available, otherwise fallback to generic party context
-      const subject = this.party.summoner || this.party;
-
-      const action = {
-          subject,
-          itemId: item.id,
-          target
-      };
-
-      const events = this.battleManager.executeAction(action);
-
-      if (events.length > 0) {
-           this.battleWindow.setSpeedScale(SettingsAdapter.battleSpeedScale);
-           await this.animateEvents(events);
-           this.renderBattleAscii();
-           this.actionTakenThisTurn = true;
-           if (this.battleManager.state) this.battleManager.state.actionTakenThisTurn = true;
-           this.disableActionButtons();
-      } else {
-           this.battleWindow.appendLog("No effect.");
-      }
-  }
-
-  onInventoryAction(item, action) {
-      if (action === 'use') {
-          if (item.type === 'equipment') return;
-
-          this.partySelectWindow.setup(this.party, `Use ${item.name} on:`, (target) => {
-              this.windowManager.close(this.partySelectWindow);
-              this.confirmEffectWindow.setupUse(target, item, () => {
-                  this.windowManager.close(this.confirmEffectWindow);
-                  this.windowManager.close(this.inventoryWindow);
-                  this.processItemAction(item, target);
-              });
-              this.windowManager.push(this.confirmEffectWindow);
-          }, this.sceneManager.previous().getContext());
-          this.windowManager.push(this.partySelectWindow);
-
-      } else if (action === 'equip') {
-          this.partySelectWindow.setup(this.party, `Equip ${item.name} on:`, (target) => {
-              this.windowManager.close(this.partySelectWindow);
-              this.checkEquip(target, item);
-          }, this.sceneManager.previous().getContext());
-          this.windowManager.push(this.partySelectWindow);
-      }
-  }
-
-  checkEquip(target, item) {
-      const oldItem = target.equipmentItem;
-      let swapMsg = null;
-      if (item && item.equippedMember && item.equippedMember !== target) {
-          swapMsg = `Swapping with ${item.equippedMember.name}.`;
-      } else if (!item) {
-          swapMsg = "Unequipping.";
-      }
-      this.confirmEffectWindow.setupEquip(target, item, oldItem, "Held Item", () => {
-          this.windowManager.close(this.confirmEffectWindow);
-          this.windowManager.close(this.inventoryWindow);
-          this.equipItem(target, item);
-      }, swapMsg);
-      this.windowManager.push(this.confirmEffectWindow);
-  }
-
-  equipItem(member, item) {
-      const result = this.party.equipItem(member, item);
-      this.battleWindow.appendLog(result.msg);
-      this.renderBattleAscii();
-      this.actionTakenThisTurn = true;
-      if (this.battleManager.state) this.battleManager.state.actionTakenThisTurn = true;
-      this.disableActionButtons();
-      AudioAdapter.play('EQUIP');
-  }
-
-  disableActionButtons() {
-      this.battleWindow.btnFormation.classList.add('disabled');
-      this.battleWindow.btnItem.classList.add('disabled');
-      if (this.battleWindow.btnOrder) this.battleWindow.btnOrder.classList.add('disabled');
-      this.battleWindow.hideCommanderOrders();
-  }
-
-  enableActionButtons() {
-      this.battleWindow.btnFormation.classList.remove('disabled');
-      this.battleWindow.btnItem.classList.remove('disabled');
-      if (this.battleWindow.btnOrder) this.battleWindow.btnOrder.classList.remove('disabled');
-  }
+  onFormationClick() { return this.actions.onFormationClick(); }
+  onItemClick() { return this.actions.onItemClick(); }
+  onOrderClick() { return this.actions.onOrderClick(); }
+  executeCommanderOrder(orderId) { return this.actions.executeCommanderOrder(orderId); }
+  processItemAction(item, target) { return this.actions.processItemAction(item, target); }
+  onInventoryAction(item, action) { return this.actions.onInventoryAction(item, action); }
+  checkEquip(target, item) { return this.actions.checkEquip(target, item); }
+  equipItem(member, item) { return this.actions.equipItem(member, item); }
+  disableActionButtons() { return this.actions.disableActionButtons(); }
+  enableActionButtons() { return this.actions.enableActionButtons(); }
 
   /**
    * Closes the battle window and restores the previous mode label.
