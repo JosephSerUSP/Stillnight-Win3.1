@@ -31,6 +31,7 @@ const events = readJson('events.json');
 const quests = readJson('quests.json');
 const shops = readJson('shops.json');
 const elements = readJson('elements.json');
+const sounds = readJson('sounds.json');
 const graphIndex = readJson('graphs/index.json');
 
 const actorIds = new Set(actors.map(a => a.id));
@@ -391,5 +392,27 @@ test('every color in the 5-element pentagon has an offensive skill used by at le
             sk.effects.some(ef => ef.type === 'hp_damage' || ef.type === 'hp_drain')
         );
         assert.ok(covered, `Element '${el}' has no offensive skill assigned to any actor`);
+    }
+});
+
+test('all core and combat WebAudio SFX cues exist as non-empty note definitions', () => {
+    const required = [
+        'HEAL',
+        'DAMAGE',
+        'CRIT',
+        'ORDER_WARD',
+        'ORDER_FOCUS',
+        'WALL_HIT',
+        'WALL_BREAK',
+        'UI_SELECT',
+        'UI_ERROR',
+        'LEVEL_UP',
+        'BATTLE_START'
+    ];
+    for (const key of required) {
+        assert.ok(
+            Array.isArray(sounds[key]) && sounds[key].length > 0,
+            `Required SFX cue '${key}' missing or empty in data/sounds.json`
+        );
     }
 });

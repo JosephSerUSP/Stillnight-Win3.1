@@ -70,5 +70,30 @@
     { "type": "square", "frequency": 600, "duration": 100, "start": 0, "volume": 0.1 },
     { "type": "square", "frequency": 800, "duration": 100, "start": 80, "volume": 0.1 },
     { "type": "square", "frequency": 1200, "duration": 200, "start": 160, "volume": 0.1 }
+  ],
+  "ORDER_WARD": [
+    { "type": "sine", "frequency": 329.63, "duration": 140, "start": 0, "volume": 0.12 },
+    { "type": "triangle", "frequency": 440.0, "duration": 160, "start": 60, "volume": 0.12 },
+    { "type": "sine", "frequency": 523.25, "duration": 220, "start": 120, "volume": 0.12 }
+  ],
+  "ORDER_FOCUS": [
+    { "type": "square", "frequency": 523.25, "duration": 80, "start": 0, "volume": 0.09 },
+    { "type": "square", "frequency": 659.25, "duration": 80, "start": 65, "volume": 0.09 },
+    { "type": "square", "frequency": 783.99, "duration": 180, "start": 130, "volume": 0.1 }
+  ],
+  "CRIT": [
+    { "type": "sawtooth", "frequency": 220, "duration": 110, "start": 0, "volume": 0.18 },
+    { "type": "square", "frequency": 880, "duration": 70, "start": 20, "volume": 0.12 },
+    { "type": "square", "frequency": 660, "duration": 120, "start": 70, "volume": 0.1 }
+  ],
+  "WALL_HIT": [
+    { "type": "sawtooth", "frequency": 120, "duration": 90, "start": 0, "volume": 0.18 },
+    { "type": "sawtooth", "frequency": 85, "duration": 110, "start": 40, "volume": 0.16 }
+  ],
+  "WALL_BREAK": [
+    { "type": "sawtooth", "frequency": 160, "duration": 100, "start": 0, "volume": 0.2 },
+    { "type": "sawtooth", "frequency": 110, "duration": 120, "start": 60, "volume": 0.18 },
+    { "type": "sawtooth", "frequency": 75, "duration": 140, "start": 130, "volume": 0.16 },
+    { "type": "sawtooth", "frequency": 55, "duration": 200, "start": 210, "volume": 0.14 }
   ]
 }

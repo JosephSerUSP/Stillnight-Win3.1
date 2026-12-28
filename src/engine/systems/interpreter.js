@@ -361,11 +361,11 @@ export class InterpreterSystem {
         if (event.hp > 0) {
             events.push({ type: 'LOG', text: command.hitMessage || "The wall shudders under your touch." });
             events.push({ type: 'SET_STATUS', text: "It seems weak..." });
-            events.push({ type: 'PLAY_SOUND', name: 'UI_SELECT' });
+            events.push({ type: 'PLAY_SOUND', name: 'WALL_HIT' });
         } else {
             events.push({ type: 'LOG', text: command.breakMessage || "The wall crumbles away!" });
             events.push({ type: 'SET_STATUS', text: "Path opened." });
-            events.push({ type: 'PLAY_SOUND', name: 'DAMAGE' });
+            events.push({ type: 'PLAY_SOUND', name: 'WALL_BREAK' });
             events.push({ type: 'WALL_BROKEN', x: event.x, y: event.y });
             if (Array.isArray(command.onBreak) && command.onBreak.length > 0) {
                 state.push(command.onBreak);

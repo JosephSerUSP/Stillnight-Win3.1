@@ -107,7 +107,8 @@ export class BattleActionController {
         this.disableActionButtons();
         this.battleWindow.btnRound.disabled = true;
         this.battleWindow.btnFlee.disabled = true;
-        AudioAdapter.play(orderId === 'mend' ? 'HEAL' : 'UI_SELECT');
+        const orderSfx = { mend: 'HEAL', ward: 'ORDER_WARD', focus: 'ORDER_FOCUS' };
+        AudioAdapter.play(orderSfx[orderId] || 'UI_SELECT');
 
         await this.scene.animateEvents(res.events);
         this.scene.battleBusy = false;

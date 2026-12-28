@@ -527,7 +527,7 @@ export class Scene_Battle extends Scene_Base {
                     setTimeout(() => {
                         this.battleWindow.logEl.classList.remove('flash');
                     }, 200);
-                    AudioAdapter.play('UI_ERROR');
+                    AudioAdapter.play('CRIT');
                 }
 
                 await this.battleWindow.animateBattleHpGauge(event.target, targetOldHp, targetNewHp);
