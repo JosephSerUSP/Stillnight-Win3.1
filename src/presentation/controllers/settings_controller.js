@@ -3,6 +3,8 @@ import { AudioAdapter } from "../../adapters/audio_adapter.js";
 import { SettingsAdapter } from "../../adapters/settings_adapter.js";
 import { selectRunInfo } from "../selectors/exploration.js";
 import { selectQuestLog } from "../selectors/quest.js";
+import { selectBestiary } from "../selectors/bestiary.js";
+import { bestiaryStorage } from "../../infrastructure/bestiary_storage.js";
 
 /**
  * Owns auxiliary desktop dialogs for Scene_Map: Teleport, Quests, Help, Info,
@@ -37,6 +39,14 @@ export class SettingsController {
     openHelp() {
         if (this.scene.sceneManager.currentScene() !== this.scene) return;
         this.windowManager.push(this.hudManager.helpWindow);
+    }
+
+    openBestiary() {
+        this.scene.hud.closeMenus();
+        if (this.scene.sceneManager.currentScene() !== this.scene) return;
+        const view = selectBestiary(bestiaryStorage.read(), this.scene.dataManager);
+        this.hudManager.bestiaryWindow.setup(view);
+        this.windowManager.push(this.hudManager.bestiaryWindow);
     }
 
     openInfo(mode = "game") {

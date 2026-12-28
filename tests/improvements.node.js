@@ -21,6 +21,8 @@ import { passives as authoredPassives } from '../data/passives.js';
 import { runStorage } from '../src/infrastructure/run_storage.js';
 import { SettingsStore } from '../src/infrastructure/settings.js';
 import { SettingsAdapter } from '../src/adapters/settings_adapter.js';
+import { recordEncounter, recordDefeat, recordRecruit, summarizeBestiary } from '../src/engine/rules/bestiary.js';
+import { selectBestiary } from '../src/presentation/selectors/bestiary.js';
 import { ProgressionSystem } from '../src/engine/systems/progression.js';
 import { EncounterRules } from '../src/engine/rules/encounter_rules.js';
 import { EffectSystem } from '../src/engine/rules/effects.js';
@@ -835,4 +837,39 @@ test('Step 1: all-ally consumable applies XP to every living party member', () =
     assert.equal(fallen.xp, 0);
     assert.equal(events[0].msg.includes('on the party.'), true);
     assert.equal(events.filter(e => e.type === 'xp').length, 2);
+});
+
+test('Step 2: bestiary rules are pure and selectBestiary masks undiscovered creatures', () => {
+    const initial = {};
+    const afterEnc = recordEncounter(initial, ['pixie', 'imp'], 1000);
+    assert.deepEqual(initial, {});
+    assert.equal(afterEnc.pixie.seen, 1);
+    assert.equal(afterEnc.imp.seen, 1);
+
+    const afterDefeat = recordDefeat(afterEnc, ['imp'], 2000);
+    assert.equal(afterEnc.imp.defeated, 0);
+    assert.equal(afterDefeat.imp.defeated, 1);
+
+    const afterRecruit = recordRecruit(afterDefeat, 'guard', 3000);
+    assert.equal(afterRecruit.guard.recruited, 1);
+    assert.equal(afterRecruit.guard.seen, 1);
+
+    const summary = summarizeBestiary(afterRecruit, testActors);
+    assert.deepEqual(summary, { discoveredCount: 3, totalCount: 3 });
+
+    const view = selectBestiary(afterEnc, {
+        actors: testActors,
+        skills: { attack: { name: 'Attack' } },
+        passives: {},
+        items: []
+    });
+    assert.equal(view.discoveredCount, 2);
+    assert.equal(view.totalCount, 3);
+    const guardEntry = view.entries.find(e => e.id === 'guard');
+    assert.equal(guardEntry.discovered, false);
+    assert.equal(guardEntry.name, '???');
+    const pixieEntry = view.entries.find(e => e.id === 'pixie');
+    assert.equal(pixieEntry.discovered, true);
+    assert.equal(pixieEntry.name, 'Pixie');
+    assert.deepEqual(pixieEntry.skills, ['Attack']);
 });

@@ -1,6 +1,7 @@
 import { Scene_Base } from "./base.js";
 import { AudioAdapter } from "../../adapters/audio_adapter.js";
 import { SettingsAdapter } from "../../adapters/settings_adapter.js";
+import { bestiaryStorage } from "../../infrastructure/bestiary_storage.js";
 import { Window_Battle, Window_Victory, createInteractiveLabel } from "../windows/index.js";
 import { BattleSystem, COMMANDER_ORDERS } from "../../engine/systems/battle.js";
 import { BattleAdapter } from "../../adapters/battle_adapter.js";
@@ -138,6 +139,7 @@ export class Scene_Battle extends Scene_Base {
         isPlayerFirstStrike: this.isPlayerFirstStrike,
         isBossBattle: this.isBossBattle
     });
+    bestiaryStorage.recordEncounter(enemies.map(e => e.actorData?.id).filter(Boolean));
 
     this.battleWindow.logEnemyEmergence(enemies, this.dataManager.terms.battle);
     if (this.isSneakAttack) {
@@ -547,6 +549,7 @@ export class Scene_Battle extends Scene_Base {
       const mapScene = this.sceneManager.previous();
 
       const { levelUps, passiveMessages } = this.battleManager.claimVictoryRewards(this.victoryData);
+      bestiaryStorage.recordDefeat(this.battleManager.enemies.map(e => e.actorData?.id).filter(Boolean));
       levelUps.forEach(({ member, newLevel, hpGain }) => {
           mapScene.logMessage(`[Level] ${member.name} grows to Lv${newLevel}! HP +${hpGain}.`);
           AudioAdapter.play('LEVEL_UP');

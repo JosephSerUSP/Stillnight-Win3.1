@@ -250,3 +250,56 @@ test('Commander tactical orders (Ward & Focus) spend MP, apply badges, and retar
     }, weakestName);
     expect(allRetargeted).toBe(true);
 });
+
+test('Battle Speed Instant persists and Bestiary tracks encountered vs unseen creatures', async ({ page }) => {
+    await waitForMap(page);
+
+    // Clear bestiary and set Battle Speed to Instant
+    await page.evaluate(() => {
+        localStorage.removeItem('stillnight_bestiary');
+        const mapScene = window.sceneManager.currentScene();
+        mapScene.openSettings();
+    });
+    await expect(page.locator('#options-window')).toBeVisible();
+    await page.locator('#options-window select').nth(1).selectOption('instant');
+    await page.keyboard.press('Escape');
+
+    // Start battle and resolve round with instant speed
+    const encounteredId = await page.evaluate(() => {
+        const mapScene = window.sceneManager.currentScene();
+        mapScene.startBattle(0, 0);
+        const bs = window.sceneManager.currentScene();
+        return bs.battleManager.enemies[0].actorData?.id;
+    });
+    await expect(page.locator('#battle-viewport')).toBeVisible();
+    const speedScale = await page.evaluate(() => window.sceneManager.currentScene().battleWindow.speedScale);
+    expect(speedScale).toBe(0);
+
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => {
+        const s = window.sceneManager.currentScene();
+        return s.constructor?.name === 'Scene_Map' || !s.battleBusy || s.battleManager?.isVictoryPending;
+    });
+
+    // Return to map (claim rewards if victory popup opened) and open Bestiary
+    const victoryVisible = await page.locator('#victory-window').isVisible();
+    if (victoryVisible) {
+        await page.locator('#victory-window').getByRole('button', { name: 'Claim Rewards' }).click();
+    } else {
+        await page.evaluate(() => {
+            const s = window.sceneManager.currentScene();
+            if (s.constructor?.name === 'Scene_Battle') {
+                s.battleManager.clearSessionBattle();
+                s.sceneManager.pop();
+            }
+        });
+    }
+    await page.locator('.menu-group[data-menu="run"] .menu-toggle').click();
+    await page.locator('#menu-item-bestiary').click();
+
+    await expect(page.locator('#bestiary-window')).toBeVisible();
+    await expect(page.locator(`#bestiary-window .bestiary-row[data-actor-id="${encounteredId}"]`)).not.toHaveClass(/is-unknown/);
+    await expect(page.locator('#bestiary-window .bestiary-row[data-actor-id="eternalWarden"]')).toHaveText('???');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#bestiary-window')).toBeHidden();
+});

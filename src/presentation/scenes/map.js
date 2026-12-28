@@ -17,6 +17,7 @@ import { selectEpilogue, selectChronicle } from "../selectors/chronicle.js";
 import { RunSystem } from "../../engine/systems/run.js";
 import { addToChronicle, latestKeeper } from "../../engine/rules/chronicle.js";
 import { chronicleStorage } from "../../infrastructure/chronicle_storage.js";
+import { bestiaryStorage } from "../../infrastructure/bestiary_storage.js";
 import { rng } from "../../core/rng.js";
 import { CheckpointController } from "../controllers/checkpoint_controller.js";
 import { PartyMenuController } from "../controllers/party_menu_controller.js";
@@ -108,6 +109,12 @@ export class Scene_Map extends Scene_Base {
     this.bindSession(createRun(this.dataManager, latestKeeper(chronicleStorage.read())));
     this.currentInteractionEvent = null;
     this.revealView = null;
+    for (const member of this.party.members || []) {
+      if (member && member.role !== 'Summoner') {
+        const id = member.actorData?.id || member.id;
+        if (id) bestiaryStorage.recordRecruit(id);
+      }
+    }
     const f = this.map.floors[this.map.floorIndex];
 
     this.hud.clearLog();
@@ -168,6 +175,7 @@ export class Scene_Map extends Scene_Base {
     this.hud.menuTeleport?.addEventListener("click", this.openTeleportPopup.bind(this));
     this.hud.menuRunInfo?.addEventListener("click", () => this.openInfo("run"));
     this.hud.menuChronicle?.addEventListener("click", () => this.openChronicle());
+    this.hud.menuBestiary?.addEventListener("click", () => this.openBestiary());
     this.hud.menuInventory?.addEventListener("click", this.openInventory.bind(this));
     this.hud.menuFormation?.addEventListener("click", this.openFormation.bind(this));
     this.hud.menuQuests?.addEventListener("click", () => this.openQuests());
@@ -459,6 +467,7 @@ export class Scene_Map extends Scene_Base {
   openTeleportPopup() { return this.settingsMenus.openTeleportPopup(); }
   openQuests() { return this.settingsMenus.openQuests(); }
   openHelp() { return this.settingsMenus.openHelp(); }
+  openBestiary() { return this.settingsMenus.openBestiary(); }
   openInfo(mode = "game") { return this.settingsMenus.openInfo(mode); }
   openSettings() { return this.settingsMenus.openSettings(); }
   openAudioSettings() { return this.settingsMenus.openAudioSettings(); }

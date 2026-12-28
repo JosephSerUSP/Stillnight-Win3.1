@@ -19,6 +19,7 @@ import {
   Window_Epilogue,
   Window_Chronicle,
   Window_SaveSlots,
+  Window_Bestiary,
   WindowLayer
 } from "../windows/index.js";
 
@@ -99,6 +100,9 @@ export class HUDManager {
         this.saveSlotsWindow = new Window_SaveSlots();
         this.windowLayer.addChild(this.saveSlotsWindow);
 
+        this.bestiaryWindow = new Window_Bestiary();
+        this.windowLayer.addChild(this.bestiaryWindow);
+
         this.setupDefaultCloseHandlers();
     }
 
@@ -119,6 +123,7 @@ export class HUDManager {
         this.epilogueWindow.onUserClose = () => close(this.epilogueWindow);
         this.chronicleWindow.onUserClose = () => close(this.chronicleWindow);
         this.saveSlotsWindow.onUserClose = () => close(this.saveSlotsWindow);
+        this.bestiaryWindow.onUserClose = () => close(this.bestiaryWindow);
         this.cardListWindow.onUserClose = () => close(this.cardListWindow);
     }
 

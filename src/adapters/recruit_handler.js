@@ -1,4 +1,5 @@
 import { AudioAdapter } from "./audio_adapter.js";
+import { bestiaryStorage } from "../infrastructure/bestiary_storage.js";
 import { renderCreatureInfo } from "../presentation/windows/index.js";
 import { Game_Battler } from "../objects/battler.js";
 import { randInt } from "../core/utils.js";
@@ -93,6 +94,7 @@ export class RecruitHandler {
         if (this.party.hasEmptySlot()) {
             this.party.gold -= cost;
             this.party.addMember(Game_Battler.create(recruit));
+            bestiaryStorage.recordRecruit(recruit.actorData?.id || recruit.id);
             this.scene.logMessage(`[Recruit] ${recruit.name} joins your party.`);
             this.scene.setStatus(
                 this.dataManager.terms.recruit.recruited.replace("{0}", recruit.name)
@@ -142,6 +144,7 @@ export class RecruitHandler {
                 .replace("{1}", recruit.name)
         );
         this.party.replaceMember(slotIndex, Game_Battler.create(recruit));
+        bestiaryStorage.recordRecruit(recruit.actorData?.id || recruit.id);
 
         if (this._onRecruitCallback) {
             this._onRecruitCallback();

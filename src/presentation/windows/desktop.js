@@ -484,7 +484,8 @@ export class Window_Desktop extends Window_Base {
                     { id: 'menu-item-reveal-all', label: 'Reveal All', testId: 'menu-reveal-all' },
                     { id: 'menu-item-teleport', label: 'Teleport', testId: 'menu-teleport' },
                     { id: 'menu-item-run-info', label: 'Info', testId: 'menu-run-info' },
-                    { id: 'menu-item-chronicle', label: 'Chronicle', testId: 'menu-chronicle' }
+                    { id: 'menu-item-chronicle', label: 'Chronicle', testId: 'menu-chronicle' },
+                    { id: 'menu-item-bestiary', label: 'Bestiary', testId: 'menu-bestiary' }
                 ]
             },
             {
@@ -619,6 +620,7 @@ export class Window_Desktop extends Window_Base {
     get menuTeleport() { return this.menuEntries?.['menu-item-teleport']; }
     get menuRunInfo() { return this.menuEntries?.['menu-item-run-info']; }
     get menuChronicle() { return this.menuEntries?.['menu-item-chronicle']; }
+    get menuBestiary() { return this.menuEntries?.['menu-item-bestiary']; }
     get menuInventory() { return this.menuEntries?.['menu-item-inventory']; }
     get menuFormation() { return this.menuEntries?.['menu-item-formation']; }
     get menuQuests() { return this.menuEntries?.['menu-item-quests']; }
