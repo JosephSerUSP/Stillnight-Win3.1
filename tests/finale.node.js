@@ -69,7 +69,7 @@ test('the bell hits everyone, and the claw reaches the Commander only when nobod
     const { party } = session;
     party.members.forEach(m => { m._baseMaxHp = m.hp = 400; });
     const act = skillId => system.executeAction(state, { subject: warden, skillId, item: skills[skillId] });
-    const struck = events => events.filter(e => e.type === 'damage').map(e => e.target);
+    const struck = events => events.filter(e => e.type === 'damage' || e.type === 'miss').map(e => e.target);
 
     assert.deepEqual(struck(act('tollingBell')), party.activeMembers);
     for (let i = 0; i < 30; i++) assert.notEqual(struck(act('vesperClaw'))[0], party.summoner);
