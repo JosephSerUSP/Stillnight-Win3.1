@@ -1,5 +1,5 @@
 import { InterpreterState } from "../session/interpreter_state.js";
-import { randInt } from "../../core/utils.js";
+import { randInt, random } from "../../core/utils.js";
 import { interpolateText } from "../utils/text_interpolator.js";
 import { TransitionLogic } from "../graph/transition.js";
 
@@ -27,6 +27,8 @@ export class InterpreterSystem {
             'MESSAGE': this._handleMessage,
             'TEXT': this._handleMessage, // Alias
             'PLAY_SOUND': this._handlePlaySound,
+            'MUSIC': this._handleMusic,
+            'SET_STATUS': this._handleSetStatus,
             'ASCEND': this._handleAscend,
             'BREAKABLE_WALL': this._handleBreakableWall,
             'WAIT': this._handleWait,
@@ -53,7 +55,7 @@ export class InterpreterSystem {
     runUntilPause(state, session) {
         const events = [];
 
-        if (state.waitMode === 'time') {
+        if (state.waitMode) {
             return events;
         }
 
@@ -72,9 +74,9 @@ export class InterpreterSystem {
                 const result = handler.call(this, state, command, session);
                 if (result) {
                     events.push(...result);
-                    if (state.waitMode) {
-                        break;
-                    }
+                }
+                if (state.waitMode) {
+                    break;
                 }
             } else {
                 console.warn(`InterpreterSystem: Unknown command '${command.type}'`, command);
@@ -146,6 +148,15 @@ export class InterpreterSystem {
         return [{ type: 'PLAY_SOUND', name: command.name }];
     }
 
+    _handleMusic(_state, command, _session) {
+        return command.name ? [{ type: 'PLAY_MUSIC', name: command.name }] : null;
+    }
+
+    _handleSetStatus(_state, command, session) {
+        const text = interpolateText(command.text || '', session);
+        return [{ type: 'SET_STATUS', text }];
+    }
+
     _handleHealParty(state, command, session) {
         const events = [];
         if (session.party) {
@@ -209,15 +220,16 @@ export class InterpreterSystem {
             if (command.itemId) {
                  item = session.dataManager.items.find(i => i.id === command.itemId);
             } else if (command.itemType) {
-                 // Random Logic
-                 const candidates = session.dataManager.items.filter(i => i.type !== 'key'); // Default filter
+                 const candidates = (command.itemType === 'any' || command.itemType === 'random')
+                     ? session.dataManager.items.filter(i => i.type !== 'key' && i.type !== 'quest')
+                     : session.dataManager.items.filter(i => i.type === command.itemType);
                  if (candidates.length > 0) {
                      item = candidates[randInt(0, candidates.length - 1)];
                  }
             }
 
             if (item) {
-                session.party.inventory.push(item);
+                session.party.inventory.push({ ...item });
                 return [
                     { type: 'LOG', text: `Obtained: ${item.name}` },
                     { type: 'PLAY_SOUND', name: 'ITEM_GET' },
@@ -228,8 +240,24 @@ export class InterpreterSystem {
         return null;
     }
 
-    _handleTakeItem(_state, _command, _session) {
-         return null;
+    _handleTakeItem(_state, command, session) {
+        if (!session.party || !command.itemId) return null;
+        const qty = command.qty ?? 1;
+        let removed = 0;
+        let itemName = command.itemId;
+        for (let i = 0; i < qty; i++) {
+            const idx = session.party.inventory.findIndex(item => item.id === command.itemId);
+            if (idx === -1) break;
+            itemName = session.party.inventory[idx].name || itemName;
+            session.party.inventory.splice(idx, 1);
+            removed++;
+        }
+        if (removed === 0) return null;
+        const label = removed > 1 ? `${itemName} x${removed}` : itemName;
+        return [
+            { type: 'LOG', text: `Lost: ${label}` },
+            { type: 'UPDATE_UI' }
+        ];
     }
 
     _handleGiveXp(_state, command, _session) {
@@ -311,7 +339,7 @@ export class InterpreterSystem {
     }
 
     _handleWeightedBranch(state, command, _session) {
-        const roll = Math.random();
+        const roll = random();
         let accumulated = 0;
         let selected = null;
 

@@ -58,6 +58,15 @@ export const states = {
             { code: 'PARAM_PLUS', dataId: 'atk', value: 3 }
         ]
     },
+    poison: {
+        id: 'poison',
+        name: 'Poison',
+        icon: 11,
+        duration: 3,
+        traits: [
+            { code: 'HRG', value: -0.08 }
+        ]
+    },
     weakened: {
         id: 'weakened',
         name: 'Weakened',

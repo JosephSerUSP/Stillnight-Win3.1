@@ -1,5 +1,4 @@
 import { Scene_Base } from "./base.js";
-import { probabilisticRound, random } from "../../core/utils.js";
 import { AudioAdapter } from "../../adapters/audio_adapter.js";
 import { SettingsAdapter } from "../../adapters/settings_adapter.js";
 import { Window_Battle, Window_Victory, createInteractiveLabel } from "../windows/index.js";
@@ -22,19 +21,18 @@ export class Scene_Battle extends Scene_Base {
   /**
    * Creates a new Scene_Battle.
    */
-  constructor(dataManager, sceneManager, windowManager, party, battleManager, windowLayer, map, tileX, tileY, sharedWindows, encounterData = null, isSneakAttack = false, isPlayerFirstStrike = false) {
+  constructor(dataManager, sceneManager, windowManager, party, battleManager, windowLayer, map, tileX, tileY, sharedWindows, encounterData = null, isSneakAttack = false, isPlayerFirstStrike = false, session = null, restoredBattleState = null) {
     super(dataManager, windowManager);
     this.sceneManager = sceneManager;
     this.party = party;
+    this.session = session;
+    this.restoredBattleState = restoredBattleState;
 
     // NEW: Bridge DataManager to Registry
     this.populateRegistry(dataManager);
 
-    // NEW: Use BattleAdapter wrapping BattleSystem
-    // We ignore the passed battleManager for the core logic but keep it for legacy signature if needed
-    // Actually, we replace this.battleManager with our Adapter.
     this.battleSystem = new BattleSystem();
-    this.battleManager = new BattleAdapter(party, this.battleSystem);
+    this.battleManager = new BattleAdapter(party, this.battleSystem, session);
 
     this.windowLayer = windowLayer;
     this.map = map;
@@ -45,6 +43,7 @@ export class Scene_Battle extends Scene_Base {
     this.isPlayerFirstStrike = isPlayerFirstStrike;
     this.battleBusy = false;
     this.actionTakenThisTurn = false;
+    if (this.battleManager.state) this.battleManager.state.actionTakenThisTurn = false;
 
     this.battleWindow = new Window_Battle();
     this.windowLayer.addChild(this.battleWindow);
@@ -80,16 +79,45 @@ export class Scene_Battle extends Scene_Base {
       if (dataManager.skills) Registry.set('skills', dataManager.skills);
       if (dataManager.items) Registry.set('items', dataManager.items);
       if (dataManager.elements) Registry.set('elements', dataManager.elements);
+      if (dataManager.passives) Registry.set('passives', dataManager.passives);
       if (dataManager.states) Registry.set('states', dataManager.states);
   }
 
   /**
-   * Initializes the battle, spawns enemies, and shows the battle window.
+   * Initializes the battle, spawns enemies (or hydrates a restored battle), and shows the battle window.
    * @method start
    */
   start() {
     this.battleWindow.updateAutoButton(SettingsAdapter.autoBattle);
+    this.battleBusy = false;
+    this.battleWindow.logEl.textContent = "";
+    this.battleWindow.btnRound.disabled = false;
+    this.battleWindow.btnFlee.disabled = false;
+
+    if (this.restoredBattleState) {
+        this.battleManager.attachState(this.restoredBattleState);
+        this.isBossBattle = !!this.restoredBattleState.isBossBattle;
+        this.isSneakAttack = !!this.restoredBattleState.isSneakAttack;
+        this.isPlayerFirstStrike = !!this.restoredBattleState.isPlayerFirstStrike;
+        this.actionTakenThisTurn = !!this.restoredBattleState.actionTakenThisTurn;
+        if (this.actionTakenThisTurn) this.disableActionButtons();
+        else this.enableActionButtons();
+
+        this.battleWindow.appendLog("Resumed battle.");
+        if (!this.battleManager.isBattleFinished && (!this.battleManager.turnQueue || this.battleManager.turnQueue.length === 0)) {
+            this.battleManager.planRound();
+        }
+        this.renderBattleAscii();
+        this.windowManager.push(this.battleWindow);
+        if (this.sceneManager.previous()?.hud) {
+            this.sceneManager.previous().hud.setMode("Battle");
+        }
+        AudioAdapter.playMusic(this.isBossBattle ? 'event4_darkJester' : 'battle1');
+        return;
+    }
+
     this.actionTakenThisTurn = false;
+    if (this.battleManager.state) this.battleManager.state.actionTakenThisTurn = false;
 
     const floor = this.map.floors[this.map.floorIndex];
     const depth = floor.depth;
@@ -97,11 +125,10 @@ export class Scene_Battle extends Scene_Base {
     const enemies = EncounterAdapter.generateEnemies(floor, this.encounterData, depth, this.dataManager);
     this.isBossBattle = enemies.some(enemy => enemy.role === 'Boss');
 
-    this.battleManager.setup(enemies, this.tileX, this.tileY, this.isSneakAttack);
-    this.battleBusy = false;
-    this.battleWindow.logEl.textContent = "";
-    this.battleWindow.btnRound.disabled = false;
-    this.battleWindow.btnFlee.disabled = false;
+    this.battleManager.setup(enemies, this.tileX, this.tileY, this.isSneakAttack, {
+        isPlayerFirstStrike: this.isPlayerFirstStrike,
+        isBossBattle: this.isBossBattle
+    });
 
     this.battleWindow.logEnemyEmergence(enemies, this.dataManager.terms.battle);
     if (this.isSneakAttack) {
@@ -112,19 +139,26 @@ export class Scene_Battle extends Scene_Base {
         AudioAdapter.play('UI_SUCCESS');
     }
 
-    // Plan the first round immediately so actions are visible
-    this.battleManager.planRound(this.isPlayerFirstStrike);
+    const startEvents = this.battleManager.applyBattleStartPassives();
+    startEvents.forEach(ev => { if (ev.msg) this.battleWindow.appendLog(ev.msg); });
 
-    this.applyBattleStartPassives();
+    // Plan the first round immediately so actions are visible
+    if (!this.battleManager.isBattleFinished) {
+        this.battleManager.planRound(this.isPlayerFirstStrike);
+    }
+
     this.renderBattleAscii();
     this.windowManager.push(this.battleWindow);
-    if (this.sceneManager.previous().hud) {
+    if (this.sceneManager.previous()?.hud) {
         this.sceneManager.previous().hud.setMode("Battle");
     }
     AudioAdapter.play('BATTLE_START');
     AudioAdapter.playMusic(this.isBossBattle ? 'event4_darkJester' : 'battle1');
 
-    if (this.isPlayerFirstStrike) {
+    if (this.battleManager.isVictoryPending) {
+        this.victoryPopupShown = true;
+        this.showVictoryPopup();
+    } else if (this.isPlayerFirstStrike) {
         this.resolveBattleRound(true);
     } else if (SettingsAdapter.autoBattle) {
         this.resolveBattleRound();
@@ -147,7 +181,6 @@ export class Scene_Battle extends Scene_Base {
   onFormationClick() {
       if (this.actionTakenThisTurn || this.battleBusy) return;
 
-      this.formationChanged = false;
       this.windowManager.push(this.formationWindow);
 
       const partyView = selectPartyHUD(this.party, this.sceneManager.previous().getContext());
@@ -166,6 +199,7 @@ export class Scene_Battle extends Scene_Base {
                   if (this.party.reorderMembers(idx1, idx2)) {
                       this.windowManager.close(this.formationWindow);
                       this.actionTakenThisTurn = true;
+                      if (this.battleManager.state) this.battleManager.state.actionTakenThisTurn = true;
                       this.disableActionButtons();
                       this.battleWindow.appendLog("Formation changed.");
                       this.renderBattleAscii();
@@ -189,7 +223,7 @@ export class Scene_Battle extends Scene_Base {
       this.inventoryWindow.setup(
           items,
           (item, action) => this.onInventoryAction(item, action),
-          (_item) => {}
+          null
       );
   }
 
@@ -209,6 +243,7 @@ export class Scene_Battle extends Scene_Base {
            await this.animateEvents(events);
            this.renderBattleAscii();
            this.actionTakenThisTurn = true;
+           if (this.battleManager.state) this.battleManager.state.actionTakenThisTurn = true;
            this.disableActionButtons();
       } else {
            this.battleWindow.appendLog("No effect.");
@@ -260,6 +295,7 @@ export class Scene_Battle extends Scene_Base {
       this.battleWindow.appendLog(result.msg);
       this.renderBattleAscii();
       this.actionTakenThisTurn = true;
+      if (this.battleManager.state) this.battleManager.state.actionTakenThisTurn = true;
       this.disableActionButtons();
       AudioAdapter.play('EQUIP');
   }
@@ -279,8 +315,11 @@ export class Scene_Battle extends Scene_Base {
    * @method stop
    */
   stop() {
+    this.windowManager.close(this.victoryWindow);
     this.windowManager.close(this.battleWindow);
-    if (this.sceneManager.previous().hud) {
+    this.windowLayer.removeChild(this.victoryWindow);
+    this.windowLayer.removeChild(this.battleWindow);
+    if (this.sceneManager.previous()?.hud) {
         this.sceneManager.previous().hud.setMode("Exploration");
     }
   }
@@ -291,7 +330,8 @@ export class Scene_Battle extends Scene_Base {
    */
   renderBattleAscii() {
     if (!this.battleManager) return;
-    const screenData = selectBattleScreen(this.party, this.battleManager.enemies, this.battleManager);
+    const floorDepth = this.map?.floors?.[this.map.floorIndex]?.depth || 1;
+    const screenData = selectBattleScreen(this.party, this.battleManager.enemies, this.battleManager, floorDepth);
     this.battleWindow.refresh(screenData);
   }
 
@@ -341,6 +381,7 @@ export class Scene_Battle extends Scene_Base {
     this.renderBattleAscii();
 
     this.actionTakenThisTurn = false;
+    if (this.battleManager.state) this.battleManager.state.actionTakenThisTurn = false;
 
     if (this.battleManager.isVictoryPending) {
          if (!this.victoryPopupShown) {
@@ -363,7 +404,9 @@ export class Scene_Battle extends Scene_Base {
 
       if (SettingsAdapter.autoBattle) {
           await delay(500);
-          this.resolveBattleRound();
+          if (this.sceneManager.currentScene() === this && !this.battleManager.isBattleFinished) {
+              this.resolveBattleRound();
+          }
       }
     } else {
         this.leaveDefeat();
@@ -377,35 +420,13 @@ export class Scene_Battle extends Scene_Base {
       const killers = this.battleManager.enemies.filter(e => e.hp > 0).map(e => e.name);
       const map = this.sceneManager.previous();
       this.battleBusy = false;
+      this.battleManager.clearSessionBattle();
       this.sceneManager.pop();
       map.checkPermadeath([...new Set(killers)].join(' and ') || null);
   }
 
   showVictoryPopup() {
-      const enemies = this.battleManager.enemies;
-      let totalGold = enemies.reduce((sum, e) => sum + (e.gold || 0), 0);
-      const totalXp = enemies.reduce((sum, e) => sum + probabilisticRound(e.level * (e.expGrowth * 0.5) + 8), 0);
-
-      this.party.activeMembers.forEach((m) => {
-        if (m.hp > 0) {
-            const goldBonus = m.getPassiveValue("GOLD_DIGGER");
-            if (goldBonus > 0) {
-                totalGold += goldBonus;
-            }
-        }
-      });
-
-      const droppedItems = [];
-      enemies.forEach(e => {
-        if (e.actorData && e.actorData.drops) {
-            e.actorData.drops.forEach(drop => {
-                if (random() < drop.chance) {
-                    const item = this.dataManager.items.find(i => i.id === drop.itemId);
-                    if (item) droppedItems.push(item);
-                }
-            });
-        }
-      });
+      const { totalGold, totalXp, droppedItems } = this.battleManager.calculateRewards(this.dataManager.items);
 
       let spoilText = `Gold: +${totalGold}G\nXP: +${totalXp}\n`;
       if (droppedItems.length > 0) {
@@ -423,38 +444,32 @@ export class Scene_Battle extends Scene_Base {
   claimVictoryRewards() {
       this.windowManager.close(this.victoryWindow);
       const { totalGold, totalXp, droppedItems } = this.victoryData;
+      const mapScene = this.sceneManager.previous();
 
-      const living = this.party.activeMembers.filter((p) => p.hp > 0);
-      const share = living.length > 0 ? Math.max(1, totalXp / living.length) : 0;
-      living.forEach((m) => this.sceneManager.previous().gainXp(m, share));
-
-      const reserveShare = Math.max(1, totalXp / 20);
-      this.party.reserveMembers.forEach((m) => {
-          if (m.hp > 0) this.sceneManager.previous().gainXp(m, reserveShare, true);
+      const { levelUps, passiveMessages } = this.battleManager.claimVictoryRewards(this.victoryData);
+      levelUps.forEach(({ member, newLevel, hpGain }) => {
+          mapScene.logMessage(`[Level] ${member.name} grows to Lv${newLevel}! HP +${hpGain}.`);
+          AudioAdapter.play('LEVEL_UP');
       });
 
-      this.party.gold += totalGold;
-      this.sceneManager.previous().logMessage(
-        `[Battle] Victory! Gained ${totalGold}G and ${totalXp} XP.`
-      );
-
+      mapScene.logMessage(`[Battle] Victory! Gained ${totalGold}G and ${totalXp} XP.`);
       if (droppedItems.length > 0) {
-          droppedItems.forEach(item => this.party.inventory.push(item));
           const names = droppedItems.map(i => i.name).join(", ");
-          this.sceneManager.previous().logMessage(`[Battle] Found: ${names}`);
+          mapScene.logMessage(`[Battle] Found: ${names}`);
           AudioAdapter.play('ITEM_GET');
       }
+      passiveMessages.forEach(msg => mapScene.logMessage(msg));
 
-      this.sceneManager.previous().updateAll();
-      this.applyPostBattlePassives();
-      RunSystem.recordBattleWon(this.sceneManager.previous().session);
-      this.sceneManager.previous().checkPermadeath();
+      mapScene.updateAll();
+      RunSystem.recordBattleWon(mapScene.session);
+      mapScene.checkPermadeath();
       this.clearEnemyTileAfterBattle();
 
       this.battleManager.isVictoryPending = false;
       this.victoryPopupShown = false;
+      this.battleManager.clearSessionBattle();
       this.sceneManager.pop();
-      if (this.sceneManager.currentScene() && this.sceneManager.currentScene().setStatus) {
+      if (this.sceneManager.currentScene()?.setStatus) {
           this.sceneManager.currentScene().setStatus("Victory.");
           this.sceneManager.currentScene().resumeMusic();
       }
@@ -613,64 +628,28 @@ export class Scene_Battle extends Scene_Base {
       }
   }
 
-  /**
-   * Applies passive effects that trigger after a battle ends (e.g., healing).
-   * @method applyPostBattlePassives
-   */
   applyPostBattlePassives() {
-    this.party.members.forEach((member) => {
-      if (member.hp > 0) {
-        const heal = member.getPassiveValue("POST_BATTLE_HEAL");
-        if (heal > 0) {
-          this.party.members.forEach((m) => {
-            if (m.hp > 0) {
-              m.hp = Math.min(m.maxHp, m.hp + heal);
-            }
-          });
-          this.sceneManager.previous().logMessage(
-            `[Passive] ${member.name} heals the party for ${heal} HP.`
-          );
-        }
-      }
-    });
     this.sceneManager.previous().updateParty();
   }
 
-  /**
-   * Applies passive effects that trigger at the start of a battle.
-   * @method applyBattleStartPassives
-   */
   applyBattleStartPassives() {
-    this.party.members.forEach((member) => {
-      if (member.hp > 0) {
-        const damage = member.getPassiveValue("BATTLE_START_DAMAGE");
-        if (damage > 0) {
-          const target = this.battleManager.enemies.find((e) => e.hp > 0);
-          if (target) {
-            target.hp = Math.max(0, target.hp - damage);
-            this.battleWindow.appendLog(
-              `[Passive] ${member.name} hits ${target.name} for ${damage}.`
-            );
-          }
-        }
-      }
-    });
+    const startEvents = this.battleManager.applyBattleStartPassives();
+    startEvents.forEach(ev => { if (ev.msg) this.battleWindow.appendLog(ev.msg); });
   }
 
-  /**
-   * Attempts to flee from the battle based on party stats.
-   * @method attemptFlee
-   */
   attemptFlee() {
-    if (random() < this.sceneManager.previous().getFleeChance()) {
-      this.sceneManager.previous().logMessage("[Battle] You successfully fled!");
+    if (this.battleBusy || this.battleManager.isBattleFinished) return;
+    const result = this.battleManager.attemptFlee();
+    if (result.escaped) {
+      this.battleManager.clearSessionBattle();
+      this.sceneManager.previous().logMessage(result.msg);
       AudioAdapter.play('ESCAPE');
       this.sceneManager.pop();
-      if (this.sceneManager.currentScene().resumeMusic) {
+      if (this.sceneManager.currentScene()?.resumeMusic) {
           this.sceneManager.currentScene().resumeMusic();
       }
     } else {
-      this.battleWindow.appendLog("You failed to flee!");
+      this.battleWindow.appendLog(result.msg);
       AudioAdapter.play('UI_ERROR');
     }
   }

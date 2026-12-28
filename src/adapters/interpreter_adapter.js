@@ -1,4 +1,5 @@
 import { InterpreterSystem } from "../engine/systems/interpreter.js";
+import { InterpreterState } from "../engine/session/interpreter_state.js";
 import { DirectorSystem } from "../engine/systems/director.js";
 import { AudioAdapter } from "./audio_adapter.js";
 import { renderCreatureInfo } from "../presentation/windows/index.js";
@@ -17,6 +18,7 @@ export class InterpreterAdapter {
         this.system = new InterpreterSystem();
         this._activeNpc = null;
         this._onRecruitCallback = null;
+        this._graphReturnStack = [];
     }
 
     get dataManager() { return this.scene.dataManager; }
@@ -30,6 +32,7 @@ export class InterpreterAdapter {
         const session = {
             party: this.party,
             map: this.map,
+            quests: this.session.quests,
             dataManager: this.dataManager
         };
 
@@ -41,6 +44,7 @@ export class InterpreterAdapter {
         const session = {
             party: this.party,
             map: this.map,
+            quests: this.session.quests,
             dataManager: this.dataManager
         };
 
@@ -48,7 +52,7 @@ export class InterpreterAdapter {
         this.scene.inputLocked = true;
 
         try {
-            const state = new (await import("../engine/session/interpreter_state.js")).InterpreterState();
+            const state = new InterpreterState();
             state.start(sequence, eventContext);
 
             while(state.stack.length > 0) {
@@ -209,9 +213,7 @@ export class InterpreterAdapter {
     _descendStairs() {
         if (this.map.floorIndex + 1 >= this.map.floors.length) {
             this.scene.logMessage("[Floor] You find no further descent. The run ends here.");
-            this.scene.runActive = false;
-            this.scene.setStatus("No deeper floors. Run over (for now).");
-            this.scene.updateAll();
+            this.scene.finishRun('victory');
             return;
         }
         this.map.floorIndex++;
@@ -260,7 +262,7 @@ export class InterpreterAdapter {
 
                 // Filter for valid floor tiles
                 const valid = adj.filter(pos => {
-                    if (pos.x < 0 || pos.x >= this.map.config.MAX_W || pos.y < 0 || pos.y >= this.map.config.MAX_H) return false;
+                    if (pos.x < 0 || pos.x >= this.map.MAX_W || pos.y < 0 || pos.y >= this.map.MAX_H) return false;
                     const tile = f.tiles[pos.y][pos.x];
                     return tile !== '#';
                 });
@@ -324,8 +326,7 @@ export class InterpreterAdapter {
         joinBtn.textContent = `Pay ${cost} Gold`;
         joinBtn.addEventListener("click", () => {
             if (this.party.gold >= cost) {
-                this.party.gold -= cost;
-                this.attemptRecruit(recruit);
+                this.attemptRecruit(recruit, cost);
             } else {
                 this.scene.logMessage(`[Recruit] You don't have enough gold.`);
                 this.closeRecruitEvent();
@@ -352,8 +353,9 @@ export class InterpreterAdapter {
         this.scene.setStatus("Exploration");
     }
 
-    attemptRecruit(recruit) {
+    attemptRecruit(recruit, cost = 0) {
         if (this.party.hasEmptySlot()) {
+            this.party.gold -= cost;
             this.party.addMember(Game_Battler.create(recruit));
             this.scene.logMessage(`[Recruit] ${recruit.name} joins your party.`);
             this.scene.setStatus(
@@ -367,18 +369,19 @@ export class InterpreterAdapter {
 
             this.clearEventTile();
             this.closeRecruitEvent();
-            this.scene.updateParty();
+            this.scene.updateAll();
             return;
         }
          this.scene.hudManager.recruitWindow.bodyEl.innerHTML =
             this.dataManager.terms.recruit.party_full;
         this.scene.hudManager.recruitWindow.buttonsEl.innerHTML = "";
-        this.party.members.forEach((m, idx) => {
+        this.party.slots.forEach((m, slotIndex) => {
+            if (!m || slotIndex === 4 || m.role === 'Summoner') return;
             const btn = document.createElement("button");
             btn.className = "win-btn";
             btn.textContent = m.name;
             btn.addEventListener("click", () => {
-                this.replaceMemberWithRecruit(idx, recruit);
+                this.replaceMemberWithRecruit(slotIndex, recruit, cost);
             });
             this.scene.hudManager.recruitWindow.buttonsEl.appendChild(btn);
         });
@@ -392,14 +395,17 @@ export class InterpreterAdapter {
         this.scene.hudManager.recruitWindow.buttonsEl.appendChild(cancelBtn);
     }
 
-    replaceMemberWithRecruit(index, recruit) {
-        const replaced = this.party.members[index];
+    replaceMemberWithRecruit(slotIndex, recruit, cost = 0) {
+        if (slotIndex === 4) return;
+        const replaced = this.party.slots[slotIndex];
+        if (!replaced || replaced.role === 'Summoner') return;
+        this.party.gold -= cost;
         this.scene.logMessage(
             this.dataManager.terms.recruit.replace_member
                 .replace("{0}", replaced.name)
                 .replace("{1}", recruit.name)
         );
-        this.party.replaceMember(index, Game_Battler.create(recruit));
+        this.party.replaceMember(slotIndex, Game_Battler.create(recruit));
 
         if (this._onRecruitCallback) {
             this._onRecruitCallback();
@@ -407,7 +413,7 @@ export class InterpreterAdapter {
         }
 
         this.clearEventTile();
-        this.scene.updateParty();
+        this.scene.updateAll();
         this.closeRecruitEvent();
     }
 
@@ -428,23 +434,82 @@ export class InterpreterAdapter {
         this.closeEvent();
     }
 
-    _startGraphDialogue(graphId, graphData) {
+    _syncDialogueCursor() {
+        if (!this.session) return;
+        const cursor = this.director?.getCursor?.();
+        const value = cursor ? { ...cursor, returnStack: this._graphReturnStack.map(r => ({ ...r })) } : null;
+        if (typeof this.session.setDialogueCursor === 'function') {
+            this.session.setDialogueCursor(value);
+        } else if (this.session.interpreter) {
+            this.session.interpreter.dialogue = value;
+        }
+    }
+
+    _startGraphDialogue(graphId, graphData, resumeNode = null) {
          if (!this.director) {
             this.director = new DirectorSystem();
         }
         this._activeNpc = { id: graphId, data: graphData };
         const observer = {
-            onNode: (node) => this._renderGraphNode(node),
-            onAction: (node) => this._executeGraphAction(node),
-            onEnd: () => this.closeEvent()
+            onNode: (node) => {
+                this._syncDialogueCursor();
+                this._renderGraphNode(node);
+            },
+            onAction: (node) => {
+                this._syncDialogueCursor();
+                this._executeGraphAction(node);
+            },
+            onEnd: () => {
+                if (this._graphReturnStack.length > 0) {
+                    const parent = this._graphReturnStack.pop();
+                    this._startGraphDialogue(parent.graphId, parent.graphData, parent.resumeNode);
+                } else {
+                    this.closeEvent();
+                }
+            }
         };
         const session = {
             party: this.party,
             quests: this.session.quests
         };
-        this.director.start(graphId, graphData, session, observer);
+        if (resumeNode) {
+            this.director.start(graphId, { ...graphData, initialNode: resumeNode }, session, observer);
+        } else {
+            this.director.start(graphId, graphData, session, observer);
+        }
         this.scene.setStatus(`Talking to ${graphData.name || 'someone'}.`);
         AudioAdapter.play('UI_SELECT');
+    }
+
+    resumeDialogue(cursor) {
+        if (!cursor?.graphId || !cursor?.currentNodeId) return false;
+        const graphData = this.dataManager.graphs?.[cursor.graphId];
+        if (!graphData) return false;
+        if (!this.director) this.director = new DirectorSystem();
+        this._graphReturnStack = Array.isArray(cursor.returnStack) ? cursor.returnStack.map(r => ({ ...r })) : [];
+        this._activeNpc = { id: cursor.graphId, data: graphData };
+        const observer = {
+            onNode: (node) => {
+                this._syncDialogueCursor();
+                this._renderGraphNode(node);
+            },
+            onAction: (node) => {
+                this._syncDialogueCursor();
+                this._executeGraphAction(node);
+            },
+            onEnd: () => {
+                if (this._graphReturnStack.length > 0) {
+                    const parent = this._graphReturnStack.pop();
+                    this._startGraphDialogue(parent.graphId, parent.graphData, parent.resumeNode);
+                } else {
+                    this.closeEvent();
+                }
+            }
+        };
+        return this.director.resumeFromCursor(cursor, graphData, {
+            party: this.party,
+            quests: this.session.quests
+        }, observer);
     }
 
      _renderGraphNode(node) {
@@ -453,9 +518,10 @@ export class InterpreterAdapter {
 
         if (node.type === 'CHOICE') {
             node.options.forEach((opt, index) => {
+                const targetIndex = opt._optionIndex ?? index;
                 choices.push({
                     label: opt.label,
-                    onClick: () => this.director.handleInput({ type: 'OPTION_SELECTED', index })
+                    onClick: () => this.director.handleInput({ type: 'OPTION_SELECTED', index: targetIndex })
                 });
             });
         } else if (node.type === 'TEXT') {
@@ -485,13 +551,31 @@ export class InterpreterAdapter {
         }
     }
 
-    _executeGraphAction(node) {
+    async _executeGraphAction(node) {
         try {
+            if (node.setFlag) {
+                this.party.storyFlags[node.setFlag] = true;
+            }
             if (node.action === 'OPEN_SHOP') {
                 this.scene.startShop(node.shopId);
-                this.director.advance();
+                this.director?.advance();
+            } else if (node.action === 'NPC_DIALOGUE') {
+                const targetGraph = this.dataManager.graphs?.[node.id];
+                if (targetGraph) {
+                    if (this._activeNpc && node.next) {
+                        this._graphReturnStack.push({
+                            graphId: this._activeNpc.id,
+                            graphData: this._activeNpc.data,
+                            resumeNode: node.next
+                        });
+                    }
+                    this._startGraphDialogue(node.id, targetGraph);
+                } else {
+                    console.warn(`InterpreterAdapter: Nested NPC graph '${node.id}' not found.`);
+                    this.director?.advance();
+                }
             } else if (node.action === 'TELEPORT') {
-                this.director.end();
+                this.director?.end();
                 this.closeEvent();
                 this._descendStairs();
             } else if (node.action === 'OFFER_QUEST') {
@@ -506,9 +590,26 @@ export class InterpreterAdapter {
                     completeState: node.completeNode
                 });
             } else if (node.action === 'close') {
-                this.director.end();
+                this.director?.end();
             } else {
-                 this.director.advance();
+                if (Array.isArray(node.script) && node.script.length > 0) {
+                    const session = {
+                        party: this.party,
+                        map: this.map,
+                        quests: this.session.quests,
+                        dataManager: this.dataManager
+                    };
+                    const state = new InterpreterState();
+                    state.start(node.script, this.scene.currentInteractionEvent);
+                    const events = this.system.runUntilPause(state, session);
+                    await this.processSystemEvents(events, session, state);
+                    this.scene.updateAll();
+                }
+                if (node.takeItem && node.action !== 'COMPLETE_QUEST') {
+                    this.party.removeItemById(node.takeItem, 1);
+                    this.scene.updateAll();
+                }
+                this.director?.advance();
             }
         } catch (error) {
             console.error("InterpreterAdapter: Error executing graph action", error);
@@ -523,7 +624,17 @@ export class InterpreterAdapter {
         if (this.scene.hudManager.questWindow) {
             this.windowManager.close(this.scene.hudManager.questWindow);
         }
+        if (this.director?.walker) {
+            this.director.walker.finished = true;
+            this.director.walker = null;
+        }
+        this._graphReturnStack = [];
         this._activeNpc = null;
+        if (typeof this.session?.clearDialogueCursor === 'function') {
+            this.session.clearDialogueCursor();
+        } else if (this.session?.interpreter) {
+            this.session.interpreter.dialogue = null;
+        }
         this.scene.updateAll();
 
         // Ensure any pending input wait is resolved (e.g., if closed via Esc)
@@ -583,10 +694,10 @@ export class InterpreterAdapter {
                     this.windowManager.close(this.scene.hudManager.questWindow);
 
                     const nextState = choice.acceptState || choice.nextState;
-                    if (this.director && nextState) {
+                    if (this.director?.walker && nextState) {
                         this.director.walker.moveTo(nextState);
                         this.director.processCurrentNode();
-                    } else if (this.director) { // Fallback if in graph but no state
+                    } else if (this.director?.walker) {
                         this.director.advance();
                     } else {
                         this.closeEvent();
@@ -599,10 +710,10 @@ export class InterpreterAdapter {
             const onDecline = () => {
                 this.windowManager.close(this.scene.hudManager.questWindow);
                 const nextState = choice.declineState;
-                if (this.director && nextState) {
+                if (this.director?.walker && nextState) {
                     this.director.walker.moveTo(nextState);
                     this.director.processCurrentNode();
-                } else if (this.director) {
+                } else if (this.director?.walker) {
                     this.director.advance();
                 } else {
                     this.closeEvent();
@@ -643,10 +754,10 @@ export class InterpreterAdapter {
                 AudioAdapter.play('ITEM_GET');
 
                 const nextState = choice.completeState || choice.nextState;
-                if (this.director && nextState) {
+                if (this.director?.walker && nextState) {
                     this.director.walker.moveTo(nextState);
                     this.director.processCurrentNode();
-                } else if (this.director) {
+                } else if (this.director?.walker) {
                     this.director.advance();
                 } else {
                     this.closeEvent();

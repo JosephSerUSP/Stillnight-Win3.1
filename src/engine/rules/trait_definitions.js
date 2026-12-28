@@ -25,20 +25,40 @@ export const TRAIT_DEFINITIONS = {
         format: (value) => `${value > 0 ? '+' : ''}${Math.round(value * 100)}%`,
         trigger: 'turnStart',
         execute: (value, battler, _context) => {
+            if (value < 0) {
+                if (battler.hp <= 0) return null;
+                const dmg = Math.max(1, Math.floor(battler.maxHp * Math.abs(value)));
+                const hpBefore = battler.hp;
+                battler.hp = Math.max(0, battler.hp - dmg);
+                const dealt = hpBefore - battler.hp;
+                if (dealt <= 0) return null;
+                return {
+                    type: 'damage',
+                    battler: battler,
+                    target: battler,
+                    value: dealt,
+                    hpBefore: hpBefore,
+                    hpAfter: battler.hp,
+                    msg: `${battler.name} suffers ${dealt} poison damage.`
+                };
+            }
+
             const amount = Math.floor(battler.maxHp * value);
-            if (amount <= 0) return null;
+            if (amount <= 0 || battler.hp >= battler.maxHp) return null;
 
             const hpBefore = battler.hp;
             battler.hp = Math.min(battler.maxHp, battler.hp + amount);
+            const healed = battler.hp - hpBefore;
+            if (healed <= 0) return null;
 
             return {
                 type: 'heal',
                 battler: battler,
                 target: battler,
-                value: amount,
+                value: healed,
                 hpBefore: hpBefore,
                 hpAfter: battler.hp,
-                msg: `${battler.name} regenerates ${amount} HP.`,
+                msg: `${battler.name} regenerates ${healed} HP.`,
                 animation: 'healing_sparkle'
             };
         }
@@ -272,18 +292,21 @@ export const TRAIT_DEFINITIONS = {
             const hpBeforeSource = battler.hp;
 
             target.hp = Math.max(0, target.hp - parasiteDrain);
-            battler.hp = Math.min(battler.maxHp, battler.hp + parasiteDrain);
+            const actualDrain = hpBeforeTarget - target.hp;
+            if (actualDrain <= 0) return null;
+
+            battler.hp = Math.min(battler.maxHp, battler.hp + actualDrain);
 
             return {
                 type: 'passive_drain',
                 source: battler,
                 target: target,
-                value: parasiteDrain,
+                value: actualDrain,
                 hpBeforeTarget: hpBeforeTarget,
                 hpAfterTarget: target.hp,
                 hpBeforeSource: hpBeforeSource,
                 hpAfterSource: battler.hp,
-                msg: `[Passive] ${battler.name} drains ${parasiteDrain} HP from ${target.name}.`
+                msg: `[Passive] ${battler.name} drains ${actualDrain} HP from ${target.name}.`
             };
         }
     },

@@ -1,6 +1,8 @@
 import { randInt, elementToAscii, probabilisticRound, random } from "../core/utils.js";
 import { EffectSystem } from "../engine/rules/effects.js";
 import { ProgressionSystem } from "../engine/systems/progression.js";
+import { calculateElementMultiplier } from "../engine/rules/elements.js";
+import { Registry } from "../engine/data/registry.js";
 
 /**
  * @class Game_Action
@@ -101,7 +103,7 @@ export class Game_Action {
     /**
      * Applies the action to the target.
      * @param {import("./battler.js").Game_Battler} target - The target.
-     * @param {import("../managers/data.js").DataManager} dataManager - Data manager for lookups.
+     * @param {Object} dataManager - Content loader for lookups.
      * @returns {Array} Events resulting from the action.
      */
     apply(target, dataManager) {
@@ -294,6 +296,10 @@ export class Game_Action {
                          if (result.type === 'heal') {
                              result.msg = `  ${target.name} heals ${result.value} HP.`;
                              result.animation = 'healing_sparkle';
+                         } else if (result.type === 'mp_heal') {
+                             result.msg = `  ${target.name} recovers ${result.value} MP.`;
+                         } else if (result.type === 'state_remove') {
+                             result.msg = `  ${target.name} is cured of ${result.status}.`;
                          } else if (result.type === 'damage') {
                              result.msg = `  ${target.name} takes ${result.value} damage.`;
                          } else if (result.type === 'recruit_egg') {
@@ -314,33 +320,7 @@ export class Game_Action {
     }
 
     _elementMultiplier(attackerElements, defenderElements, dataManager) {
-        let multiplier = 1;
-        let advantageFound = false;
-        let disadvantageFound = false;
-
-        for (const attackerEl of attackerElements) {
-          if (advantageFound || disadvantageFound) break;
-          for (const defenderEl of defenderElements) {
-            const row = dataManager.elements[attackerEl];
-            if (row) {
-              if (row.strong && row.strong.includes(defenderEl)) {
-                advantageFound = true;
-                break;
-              }
-              if (row.weak && row.weak.includes(defenderEl)) {
-                disadvantageFound = true;
-                break;
-              }
-            }
-          }
-        }
-
-        if (advantageFound) {
-          multiplier = 1.5;
-        } else if (disadvantageFound) {
-          multiplier = 0.75;
-        }
-
-        return multiplier;
+        const table = dataManager?.elements || Registry.get('elements');
+        return calculateElementMultiplier(attackerElements, defenderElements, table);
     }
 }

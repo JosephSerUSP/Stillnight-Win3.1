@@ -15,7 +15,7 @@ export function advanceChaser(event, floor, playerX, playerY) {
     if (distance < 2 || distance >= 12) return;
 
     const walkable = (x, y) => floor.tiles[y][x] !== '#' &&
-        !floor.events.some(other => other !== event && other.x === x && other.y === y && other.isObstacle);
+        !floor.events.some(other => other !== event && other.x === x && other.y === y && (other.isObstacle || other.type === 'enemy'));
     const path = findPath(floor.tiles[0].length, floor.tiles.length, walkable, event, { x: playerX, y: playerY });
     if (path.length > 2) {
         event.x = path[1].x;

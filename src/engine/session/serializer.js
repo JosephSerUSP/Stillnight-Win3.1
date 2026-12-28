@@ -5,8 +5,14 @@ import { ExplorationState } from "./exploration_state.js";
 import { BattleState } from "./battle_state.js";
 import { InterpreterState } from "./interpreter_state.js";
 import { QuestLogState } from "./quest_state.js";
+import { GameSession } from "./game_session.js";
 import { RunRecord } from "./run_record.js";
 import { WARDEN_EVENT } from "../rules/chronicle.js";
+import { rng } from "../../core/rng.js";
+
+function cloneData(value) {
+    return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+}
 
 // Before the Warden had its own event, any battle on the last floor became the boss fight.
 function restoreWarden(floors) {
@@ -38,7 +44,8 @@ export class SessionSerializer {
             battle: session.battle ? this.serializeBattle(session.battle) : null,
             interpreter: session.interpreter ? this.serializeInterpreter(session.interpreter) : null,
             quests: session.quests ? this.serializeQuestLog(session.quests) : null,
-            record: session.record ? JSON.parse(JSON.stringify(session.record)) : null
+            record: session.record ? JSON.parse(JSON.stringify(session.record)) : null,
+            rng: session.rng ? cloneData(session.rng) : rng.getState()
         };
     }
 
@@ -74,8 +81,9 @@ export class SessionSerializer {
         }
 
         session.record = Object.assign(new RunRecord(), json.record);
+        session.rng = json.rng ? cloneData(json.rng) : null;
 
-        return session;
+        return new GameSession(session);
     }
 
     // A player checkpoint must contain a playable map. The lower-level codec
@@ -87,6 +95,9 @@ export class SessionSerializer {
         }
         const session = this.fromJSON(data);
         const map = session.exploration;
+        if (!map?.config || typeof map.config !== 'object') {
+            throw new Error("The saved map is incomplete.");
+        }
         const { MAX_W, MAX_H } = map.config;
         const inBounds = (value, limit) => Number.isInteger(value) && value >= 0 && value < limit;
         const isGrid = grid => Array.isArray(grid) && grid.length === MAX_H &&
@@ -109,11 +120,11 @@ export class SessionSerializer {
         if (!party) return null;
         return {
             gold: party.gold,
-            inventory: party.inventory,
+            inventory: cloneData(party.inventory || []),
             slots: party.slots.map(s => s ? this.serializeBattler(s) : null),
-            knownWords: party.knownWords || [],
-            variables: party.variables,
-            storyFlags: party.storyFlags || {}
+            knownWords: cloneData(party.knownWords || []),
+            variables: cloneData(party.variables || {}),
+            storyFlags: cloneData(party.storyFlags || {})
         };
     }
 
@@ -126,7 +137,9 @@ export class SessionSerializer {
         party.storyFlags = data.storyFlags || {};
         party.variables = data.variables || {};
 
-        party.slots = data.slots.map(s => s ? this.deserializeBattler(s) : null);
+        if (Array.isArray(data.slots)) {
+            party.slots = data.slots.map(s => s ? this.deserializeBattler(s) : null);
+        }
         return party;
     }
 
@@ -143,15 +156,16 @@ export class SessionSerializer {
             mp: battler.mp,
             _baseMaxHp: battler._baseMaxHp,
             _baseMaxMp: battler._baseMaxMp,
-            _baseElements: battler._baseElements,
-            stats: battler.stats,
-            equipmentItem: battler.equipmentItem,
-            skills: battler.skills,
-            passives: battler.passives,
-            states: battler.states,
+            _baseElements: cloneData(battler._baseElements),
+            equipmentItem: cloneData(battler.equipmentItem),
+            skills: cloneData(battler.skills),
+            passives: cloneData(battler.passives),
+            states: cloneData(battler.states),
             spriteKey: battler.spriteKey,
             flavor: battler.flavor,
-            isEnemy: battler.isEnemy
+            isEnemy: battler.isEnemy,
+            ...(battler.phase !== undefined ? { phase: battler.phase } : {}),
+            ...(battler.patternStep !== undefined ? { patternStep: battler.patternStep } : {})
         };
     }
 
@@ -171,13 +185,14 @@ export class SessionSerializer {
         battler._baseMaxHp = data._baseMaxHp;
         battler._baseMaxMp = data._baseMaxMp;
         battler._baseElements = data._baseElements;
-        if (data.stats) battler.stats = data.stats;
         battler.equipmentItem = restoreItem(data.equipmentItem);
         battler.skills = data.skills || [];
         battler.passives = data.passives || [];
         battler.states = data.states || [];
         battler.spriteKey = data.spriteKey;
         battler.flavor = data.flavor;
+        if (data.phase !== undefined) battler.phase = data.phase;
+        if (data.patternStep !== undefined) battler.patternStep = data.patternStep;
         // isEnemy is handled in constructor but safe to set again if needed (it's used for scaling)
 
         return battler;
@@ -199,33 +214,119 @@ export class SessionSerializer {
     // --- Battle ---
 
     static serializeBattle(battle) {
-        const copy = { ...battle };
-        copy.participants = {
-            party: 'REF_PARTY',
-            enemies: battle.participants.enemies.map(e => this.serializeBattler(e))
+        const partySlots = battle.participants?.party?.slots || [];
+        const enemies = battle.participants?.enemies || [];
+        const encodeRef = (battler) => {
+            if (!battler) return null;
+            const enemyIdx = enemies.indexOf(battler);
+            if (enemyIdx !== -1) return { side: 'enemy', index: enemyIdx };
+            const partyIdx = partySlots.indexOf(battler);
+            if (partyIdx !== -1) return { side: 'party', index: partyIdx };
+            return null;
         };
-        return copy;
+
+        const encodedQueue = Array.isArray(battle.turnQueue)
+            ? battle.turnQueue.map(entry => ({
+                index: entry.index,
+                isEnemy: !!entry.isEnemy,
+                totalSpeed: entry.totalSpeed,
+                battlerRef: encodeRef(entry.battler),
+                action: entry.action ? {
+                    subjectRef: encodeRef(entry.action.subject),
+                    targetRef: encodeRef(entry.action.target),
+                    skillId: entry.action.skillId ?? null,
+                    itemId: entry.action.itemId ?? null,
+                    speed: entry.action.speed ?? 0
+                } : null
+            }))
+            : [];
+
+        return {
+            round: battle.round || 0,
+            tileX: battle.tileX || 0,
+            tileY: battle.tileY || 0,
+            isSneakAttack: !!battle.isSneakAttack,
+            isPlayerFirstStrike: !!battle.isPlayerFirstStrike,
+            actionTakenThisTurn: !!battle.actionTakenThisTurn,
+            isBossBattle: !!battle.isBossBattle,
+            result: battle.result ? cloneData(battle.result) : null,
+            turnQueue: encodedQueue,
+            participants: {
+                party: 'REF_PARTY',
+                enemies: enemies.map(e => this.serializeBattler(e))
+            }
+        };
     }
 
     static deserializeBattle(data, party) {
-        const battle = new BattleState({ party, enemies: [] });
-        Object.assign(battle, data);
-        battle.participants = {
-            party: party,
-            enemies: data.participants.enemies.map(e => this.deserializeBattler(e))
+        const enemies = (data.participants?.enemies || []).map(e => this.deserializeBattler(e));
+        const battle = new BattleState({ party, enemies });
+        battle.round = data.round || 0;
+        battle.tileX = data.tileX || 0;
+        battle.tileY = data.tileY || 0;
+        battle.isSneakAttack = !!data.isSneakAttack;
+        battle.isPlayerFirstStrike = !!data.isPlayerFirstStrike;
+        battle.actionTakenThisTurn = !!data.actionTakenThisTurn;
+        battle.isBossBattle = !!data.isBossBattle;
+        battle.result = data.result ? cloneData(data.result) : null;
+
+        const resolveRef = (ref) => {
+            if (!ref) return null;
+            if (ref.side === 'enemy') return enemies[ref.index] || null;
+            if (ref.side === 'party') return party?.slots?.[ref.index] || null;
+            return null;
         };
+
+        battle.turnQueue = Array.isArray(data.turnQueue)
+            ? data.turnQueue.map(entry => {
+                const battler = entry.battlerRef ? resolveRef(entry.battlerRef) : null;
+                if (!battler) return null;
+                let action = null;
+                if (entry.action) {
+                    const item = entry.action.skillId
+                        ? Registry.getSkill(entry.action.skillId)
+                        : (entry.action.itemId ? Registry.getItem(entry.action.itemId) : null);
+                    action = {
+                        subject: resolveRef(entry.action.subjectRef) || battler,
+                        target: resolveRef(entry.action.targetRef),
+                        skillId: entry.action.skillId ?? undefined,
+                        itemId: entry.action.itemId ?? undefined,
+                        speed: entry.action.speed ?? 0,
+                        item
+                    };
+                }
+                return {
+                    battler,
+                    index: entry.index,
+                    isEnemy: !!entry.isEnemy,
+                    totalSpeed: entry.totalSpeed ?? 0,
+                    action
+                };
+            }).filter(Boolean)
+            : [];
+
         return battle;
     }
 
     // --- Interpreter ---
 
     static serializeInterpreter(interpreter) {
-        return JSON.parse(JSON.stringify(interpreter));
+        return {
+            stack: cloneData(interpreter.stack || []),
+            locals: cloneData(interpreter.locals || {}),
+            waitMode: interpreter.waitMode || null,
+            waitValue: interpreter.waitValue || 0,
+            dialogue: interpreter.dialogue ? cloneData(interpreter.dialogue) : null
+        };
     }
 
     static deserializeInterpreter(data) {
         const state = new InterpreterState();
-        Object.assign(state, data);
+        state.stack = Array.isArray(data?.stack) ? cloneData(data.stack) : [];
+        state.locals = data?.locals ? cloneData(data.locals) : {};
+        state.waitMode = data?.waitMode || null;
+        state.waitValue = data?.waitValue || 0;
+        state.dialogue = data?.dialogue ? cloneData(data.dialogue) : null;
         return state;
     }
 

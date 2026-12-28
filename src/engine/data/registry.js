@@ -31,5 +31,10 @@ export const Registry = {
     getState(id) {
         const states = this._data.states || {};
         return states[id];
+    },
+
+    getPassive(id) {
+        const passives = this._data.passives || {};
+        return passives[id];
     }
 };

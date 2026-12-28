@@ -1,5 +1,6 @@
 import { TraitRules } from "../engine/rules/traits.js";
 import { ProgressionSystem } from "../engine/systems/progression.js";
+import { Registry } from "../engine/data/registry.js";
 import { passives as passivesData } from "../../data/passives.js";
 import { states as statesData } from "../../data/states.js";
 import { Game_Base } from "./game_base.js";
@@ -21,10 +22,10 @@ export class Game_Battler extends Game_Base {
     this.role = actorData.role;
     this.actorData = actorData;
 
-    // Resolve passives
+    // Resolve passives (Registry-first with authored fallback for standalone unit tests)
     this.passives = (actorData.passives || []).map(pId => {
         if (typeof pId === 'string') {
-            return passivesData[pId] || { id: pId, code: pId, value: 0, name: pId };
+            return Registry.getPassive(pId) || passivesData[pId] || { id: pId, code: pId, value: 0, name: pId };
         }
         return pId;
     });
@@ -80,7 +81,7 @@ export class Game_Battler extends Game_Base {
 
       // State traits
       this.states.forEach(s => {
-          const stateData = statesData[s.id];
+          const stateData = Registry.getState(s.id) || statesData[s.id];
           if (stateData && stateData.traits) {
               traits.push(...stateData.traits);
           }
@@ -220,7 +221,7 @@ export class Game_Battler extends Game_Base {
   // ========================================================================
 
   addState(stateId) {
-      const stateData = statesData[stateId];
+      const stateData = Registry.getState(stateId) || statesData[stateId];
       if (!stateData) return;
 
       const existing = this.states.find(s => s.id === stateId);
@@ -268,7 +269,7 @@ export class Game_Battler extends Game_Base {
       const events = [];
       const removedStates = this.updateStateTurns();
       removedStates.forEach(sId => {
-          const state = dataManager.states[sId];
+          const state = dataManager?.states?.[sId] ?? Registry.getState(sId) ?? statesData[sId];
           events.push({ type: 'state_remove', target: this, msg: `${this.name}'s ${state ? state.name : sId} wore off.` });
       });
 

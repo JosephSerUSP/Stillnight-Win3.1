@@ -12,6 +12,7 @@ import { SettingsAdapter } from "../../adapters/settings_adapter.js";
 import { InputAdapter } from "../../adapters/input_adapter.js";
 import { Window_Desktop } from "../windows/index.js";
 import { ProgressionSystem } from "../../engine/systems/progression.js";
+import { BattleSystem } from "../../engine/systems/battle.js";
 import { ExplorationAdapter } from "../../adapters/exploration_adapter.js";
 import { selectPartyHUD } from "../selectors/party.js";
 import { selectMapGrid, selectRunInfo } from "../selectors/exploration.js";
@@ -24,6 +25,7 @@ import { addToChronicle, latestKeeper } from "../../engine/rules/chronicle.js";
 import { chronicleStorage } from "../../infrastructure/chronicle_storage.js";
 import { runStorage } from "../../infrastructure/run_storage.js";
 import { SessionSerializer } from "../../engine/session/serializer.js";
+import { rng } from "../../core/rng.js";
 
 /**
  * @class Scene_Map
@@ -44,11 +46,8 @@ export class Scene_Map extends Scene_Base {
     this.sceneManager = sceneManager;
     if (session) this.bindSession(session);
     this.interpreter = new InterpreterAdapter(this);
-    // BattleManager is deprecated; Scene_Battle uses BattleAdapter internally.
-    this.battleManager = null;
     this.inputLocked = false;
     this.revealView = null;
-    this.draggedIndex = null;
     this.currentInteractionEvent = null;
 
     this.hud = new Window_Desktop();
@@ -61,24 +60,16 @@ export class Scene_Map extends Scene_Base {
     this.hudManager = new HUDManager(windowManager, gameContainer);
     this.inputController = InputAdapter.create(this);
 
-    // Callbacks mapping
+    // Scene-specific close handlers (defaults are set by HUDManager)
     this.hudManager.eventWindow.onUserClose = this.interpreter.closeEvent.bind(this.interpreter);
     this.hudManager.recruitWindow.onUserClose = this.interpreter.closeRecruitEvent.bind(this.interpreter);
-    this.hudManager.evolutionWindow.onUserClose = () => this.windowManager.close(this.hudManager.evolutionWindow);
     this.hudManager.formationWindow.onUserClose = this.closeFormation.bind(this);
-    this.hudManager.confirmWindow.onUserClose = () => this.windowManager.close(this.hudManager.confirmWindow);
-    this.hudManager.confirmEffectWindow.onUserClose = () => this.windowManager.close(this.hudManager.confirmEffectWindow);
-    this.hudManager.partySelectWindow.onUserClose = () => this.windowManager.close(this.hudManager.partySelectWindow);
-    this.hudManager.equipItemSelectWindow.onUserClose = () => this.windowManager.close(this.hudManager.equipItemSelectWindow);
-    this.hudManager.optionsWindow.onUserClose = () => this.windowManager.close(this.hudManager.optionsWindow);
-    this.hudManager.audioWindow.onUserClose = () => this.windowManager.close(this.hudManager.audioWindow);
-    this.hudManager.audioPlayerWindow.onUserClose = () => this.windowManager.close(this.hudManager.audioPlayerWindow);
-    this.hudManager.helpWindow.onUserClose = () => this.windowManager.close(this.hudManager.helpWindow);
     this.hudManager.inventoryWindow.onUserClose = this.closeInventory.bind(this);
   }
 
   bindSession(session) {
     this.session = session;
+    if (session?.rng) rng.setState(session.rng);
     this.map = new ExplorationAdapter(session);
   }
 
@@ -102,10 +93,10 @@ export class Scene_Map extends Scene_Base {
    * @param {Object} [encounterData] - Specific encounter data.
    * @param {boolean} [isSneakAttack] - Whether it is a sneak attack.
    */
-  startBattle(x, y, encounterData = null, isSneakAttack = false, isPlayerFirstStrike = false) {
+  startBattle(x, y, encounterData = null, isSneakAttack = false, isPlayerFirstStrike = false, restoredBattleState = null) {
       this.setStatus("Enemy encountered!");
-      this.logMessage("[Battle] Shapes uncoil from the dark.");
-      this.sceneManager.push(new Scene_Battle(this.dataManager, this.sceneManager, this.windowManager, this.party, this.battleManager, this.windowLayer, this.map, x, y, this.getSharedWindows(), encounterData, isSneakAttack, isPlayerFirstStrike));
+      if (!restoredBattleState) this.logMessage("[Battle] Shapes uncoil from the dark.");
+      this.sceneManager.push(new Scene_Battle(this.dataManager, this.sceneManager, this.windowManager, this.party, null, this.windowLayer, this.map, x, y, this.getSharedWindows(), encounterData, isSneakAttack, isPlayerFirstStrike, this.session, restoredBattleState));
   }
 
   getSharedWindows() {
@@ -130,8 +121,17 @@ export class Scene_Map extends Scene_Base {
         this.logMessage("Resumed game.");
         this.updateAll();
         this.checkMusic();
+        this._resumeSuspendedState();
     } else {
         this.startNewRun();
+    }
+  }
+
+  _resumeSuspendedState() {
+    if (this.session?.battle && !this.session.battle.result) {
+        this.startBattle(this.session.battle.tileX, this.session.battle.tileY, null, this.session.battle.isSneakAttack, this.session.battle.isPlayerFirstStrike, this.session.battle);
+    } else if (this.session?.interpreter?.dialogue) {
+        this.interpreter.resumeDialogue(this.session.interpreter.dialogue);
     }
   }
 
@@ -232,6 +232,9 @@ export class Scene_Map extends Scene_Base {
    * @param {KeyboardEvent} e - The keyboard event.
    */
   onKeyDown(e) {
+    if (e.key === 'Escape' && this.windowManager.stack.length === 0) {
+      this.hud.closeMenus();
+    }
     if (this.inputLocked || this.revealView) return;
     if (this.handleMenuShortcut(e)) return;
     this.inputController.onKeyDown(e);
@@ -573,11 +576,7 @@ export class Scene_Map extends Scene_Base {
   }
 
   getFleeChance() {
-    let baseChance = 0.5;
-    this.party.members.forEach((member) => {
-      baseChance += member.getPassiveValue("FLEE_CHANCE_BONUS");
-    });
-    return Math.max(0, Math.min(1, baseChance));
+    return BattleSystem.getFleeChance(this.party);
   }
 
   partyRow(index) {
@@ -714,6 +713,7 @@ export class Scene_Map extends Scene_Base {
   }
 
   openAudioSettings() {
+      if (this.sceneManager.currentScene() !== this) return;
       const options = [
           {
               label: "Master",
@@ -762,7 +762,9 @@ export class Scene_Map extends Scene_Base {
   }
 
   saveCheckpoint(asFile) {
-    if (this.inputLocked || this.sceneManager.currentScene() !== this) {
+    const activeScene = this.sceneManager.currentScene();
+    const canSaveHere = activeScene === this || (activeScene instanceof Scene_Battle && !activeScene.battleBusy);
+    if (this.inputLocked || !canSaveHere) {
       this.setStatus("Finish the current event before saving.");
       return;
     }
@@ -832,6 +834,7 @@ export class Scene_Map extends Scene_Base {
     this.logMessage("Resumed game.");
     this.setStatus(this.runActive ? "Exploration" : "Run over.");
     this.checkMusic();
+    this._resumeSuspendedState();
   }
 
   reportSaveError(error, message) {
@@ -921,6 +924,8 @@ export class Scene_Map extends Scene_Base {
               AudioAdapter.play('DAMAGE');
               break;
           case 'heal':
+          case 'mp_heal':
+          case 'state_remove':
               AudioAdapter.play('HEAL');
               break;
           default:
@@ -956,6 +961,7 @@ export class Scene_Map extends Scene_Base {
   }
 
   openInspect(member, index) {
+    if (this.sceneManager.currentScene() !== this) return;
     const detailsView = selectBattlerDetails(member, this.getContext(), this.dataManager);
     this.hudManager.inspectWindow.setup(detailsView, {
         onEquip: () => this.openEquipmentScreen(member),
@@ -966,6 +972,9 @@ export class Scene_Map extends Scene_Base {
              this.hudManager.confirmWindow.btnOk.onclick = () => {
                  this.windowManager.close(this.hudManager.confirmWindow);
                  this.sacrificeMember(member, val);
+             };
+             this.hudManager.confirmWindow.btnCancel.onclick = () => {
+                 this.windowManager.close(this.hudManager.confirmWindow);
              };
         },
         onEvolve: (evoData) => this.openEvolution(member, evoData)
@@ -989,10 +998,10 @@ export class Scene_Map extends Scene_Base {
   }
 
   sacrificeMember(member, value) {
-      if (this.party.removeMember(member)) {
-          this.party.gold += value;
+      const result = ProgressionSystem.sacrifice(this.party, member, value);
+      if (result.ok) {
           RunSystem.recordSacrifice(this.session);
-          this.logMessage(`[Sacrifice] ${member.name} was sacrificed for ${value}G.`);
+          this.logMessage(`[Sacrifice] ${result.name} was sacrificed for ${result.value}G.`);
           AudioAdapter.play('GAME_OVER');
           this.closeInspect();
           this.updateAll();
@@ -1071,30 +1080,9 @@ export class Scene_Map extends Scene_Base {
   }
 
   executeEvolution(member, nextBattler, evolutionData) {
-      if (evolutionData.item) {
-          const idx = this.party.inventory.findIndex(i => i.id === evolutionData.item);
-          if (idx !== -1) {
-              this.party.inventory.splice(idx, 1);
-          }
-      }
-      if (evolutionData.gold) {
-          this.party.gold -= evolutionData.gold;
-      }
-
-      const slotIndex = this.party.slots.indexOf(member);
-      if (slotIndex !== -1) {
-          const currentSpeciesBase = member.actorData.maxHp;
-          const nextSpeciesBase = nextBattler.actorData.maxHp;
-          const newBaseMaxHp = member._baseMaxHp - currentSpeciesBase + nextSpeciesBase;
-
-          nextBattler._baseMaxHp = Math.max(1, newBaseMaxHp);
-          nextBattler.xp = member.xp;
-          nextBattler.equipmentItem = member.equipmentItem;
-          nextBattler.hp = nextBattler.maxHp;
-
-          this.party.replaceMember(slotIndex, nextBattler);
-
-          this.logMessage(`[Evolution] ${member.name} evolved into ${nextBattler.name}!`);
+      const result = ProgressionSystem.evolve(this.party, member, nextBattler, evolutionData);
+      if (result.ok) {
+          this.logMessage(`[Evolution] ${result.previousName} evolved into ${result.evolved.name}!`);
           AudioAdapter.play('LEVEL_UP');
 
           this.windowManager.close(this.hudManager.evolutionWindow);
@@ -1106,7 +1094,7 @@ export class Scene_Map extends Scene_Base {
       const result = this.party.equipItem(member, item);
       this.logMessage(`[Equip] ${result.msg}`);
       AudioAdapter.play('EQUIP');
-      this.openInspect(member, this.party.members.indexOf(member));
+      this.openInspect(member, this.party.slots.indexOf(member));
       this.updateAll();
   }
 }

@@ -78,7 +78,14 @@ EffectSystem.register('hp_heal',
         // Mutation allowed for now as target is usually a Game_Battler object
         // In the future, this should return a state update object
         target.hp = Math.min(target.maxHp, target.hp + value);
-        return { type: 'heal', value: target.hp - oldHp, target };
+        return {
+            type: 'heal',
+            value: target.hp - oldHp,
+            hpBefore: oldHp,
+            hpAfter: target.hp,
+            animation: 'healing_sparkle',
+            target
+        };
     },
     (val, target, source) => {
         const value = EffectSystem._evaluate(val, target, source);
@@ -92,6 +99,44 @@ EffectSystem.register('hp_heal',
 
 EffectSystem.handlers['hp'] = EffectSystem.handlers['hp_heal'];
 EffectSystem.previewHandlers['hp'] = EffectSystem.previewHandlers['hp_heal'];
+
+EffectSystem.register('mp_heal',
+    (val, source, target, context) => {
+        let base = EffectSystem._evaluate(val, target, source);
+        if (context.boost) base *= context.boost;
+        let value = probabilisticRound(base);
+        if (value < 1) value = 1;
+
+        const maxMp = target.maxMp || 0;
+        const oldMp = target.mp || 0;
+        target.mp = Math.min(maxMp, oldMp + value);
+        return { type: 'mp_heal', value: target.mp - oldMp, target };
+    },
+    (val, target, source) => {
+        const maxMp = target.maxMp || 0;
+        if (maxMp <= 0) return null;
+        const value = EffectSystem._evaluate(val, target, source);
+        const oldMp = target.mp || 0;
+        const newMp = Math.min(maxMp, oldMp + value);
+        if (newMp !== oldMp) {
+            return `MP: ${oldMp}/${maxMp} -> ${newMp}/${maxMp}`;
+        }
+        return null;
+    }
+);
+
+EffectSystem.register('remove_status',
+    (val, _source, target) => {
+        const statusId = typeof val === 'object' ? val.id : val;
+        if (!statusId || !target?.isStateAffected?.(statusId)) return null;
+        target.removeState(statusId);
+        return { type: 'state_remove', status: statusId, target };
+    },
+    (val) => {
+        const statusId = typeof val === 'object' ? val.id : val;
+        return statusId ? `Cures ${statusId}` : null;
+    }
+);
 
 EffectSystem.register('maxHp',
     (val, source, target) => {
@@ -116,7 +161,13 @@ EffectSystem.register('hp_damage',
 
         const oldHp = target.hp;
         target.hp = Math.max(0, target.hp - value);
-        return { type: 'damage', value: oldHp - target.hp, target };
+        return {
+            type: 'damage',
+            value: oldHp - target.hp,
+            hpBefore: oldHp,
+            hpAfter: target.hp,
+            target
+        };
     },
     (val, target, source) => {
         const value = EffectSystem._evaluate(val, target, source);
@@ -127,7 +178,8 @@ EffectSystem.register('hp_damage',
 EffectSystem.register('add_status',
     (val, source, target, context) => {
         const statusId = (typeof val === 'object') ? val.id : val;
-        const chance = ((typeof val === 'object' ? val.chance : 1) || 1) * (context.boost || 1);
+        const baseChance = (typeof val === 'object' ? val.chance : 1) ?? 1;
+        const chance = baseChance * (context.boost || 1);
 
         if (random() < chance) {
             target.addState(statusId);
@@ -152,8 +204,13 @@ EffectSystem.register('hp_drain',
         target.hp = Math.max(0, target.hp - value);
         const damageDealt = hpBeforeTarget - target.hp;
 
-        const hpBeforeSource = source.hp;
-        source.hp = Math.min(source.maxHp, source.hp + damageDealt);
+        let hpBeforeSource = 0;
+        let hpAfterSource = 0;
+        if (source && typeof source.hp === 'number') {
+            hpBeforeSource = source.hp;
+            source.hp = Math.min(source.maxHp, source.hp + damageDealt);
+            hpAfterSource = source.hp;
+        }
 
         return {
             type: 'hp_drain',
@@ -163,7 +220,7 @@ EffectSystem.register('hp_drain',
             hpBeforeTarget,
             hpAfterTarget: target.hp,
             hpBeforeSource,
-            hpAfterSource: source.hp
+            hpAfterSource
         };
     },
     (val, target, source) => {

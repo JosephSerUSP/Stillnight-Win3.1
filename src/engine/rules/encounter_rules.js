@@ -25,19 +25,21 @@ export const EncounterRules = {
         let enemyInitChance = 0;
 
 
-        if (eventData.encounterData && eventData.encounterData.enemies) {
-            eventData.encounterData.enemies.forEach(enemyId => {
-                const enemyActorData = actors.find(actor => actor.id === enemyId);
-                if (enemyActorData) {
-                    const tempEnemyBattler = new Game_Battler(enemyActorData);
-                    enemyInitChance += tempEnemyBattler.getPassiveValue("INITIATIVE");
-                }
-            });
-        }
+        const enc = eventData.encounterData;
+        const enemyIds = Array.isArray(enc?.enemies)
+            ? enc.enemies
+            : (enc?.id ? [enc.id] : []);
+        enemyIds.forEach(enemyId => {
+            const enemyActorData = actors.find(actor => actor.id === enemyId);
+            if (enemyActorData) {
+                const tempEnemyBattler = new Game_Battler(enemyActorData);
+                enemyInitChance += tempEnemyBattler.getPassiveValue("INITIATIVE");
+            }
+        });
 
-        // Rear Guard negates enemy initiative
-        // Check active members in back row (index 2 and 3)
-        const hasRearGuard = party.activeMembers.some((m, idx) => idx >= 2 && m.getPassiveValue("REAR_GUARD") > 0);
+        // Rear Guard negates enemy initiative (fixed back-row slots 2 and 3)
+        const backRow = party.slots ? [party.slots[2], party.slots[3]].filter(Boolean) : [];
+        const hasRearGuard = backRow.some(m => m.hp > 0 && m.getPassiveValue("REAR_GUARD") > 0);
         if (hasRearGuard) {
             enemyInitChance = 0;
         }
