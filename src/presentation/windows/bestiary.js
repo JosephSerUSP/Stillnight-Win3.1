@@ -21,6 +21,8 @@ export class Window_Bestiary extends Window_Base {
 
         const body = el('div', 'bestiary-body');
         this.listEl = el('div', 'window-panel bestiary-list');
+        this.listEl.setAttribute('role', 'listbox');
+        this.listEl.setAttribute('aria-label', 'Bestiary creatures');
         this.detailEl = el('div', 'window-panel bestiary-detail');
         body.append(this.listEl, this.detailEl);
         this.content.appendChild(body);
@@ -50,6 +52,8 @@ export class Window_Bestiary extends Window_Base {
         for (const entry of this.entries) {
             const row = document.createElement('button');
             row.type = 'button';
+            row.setAttribute('role', 'option');
+            row.setAttribute('aria-selected', entry.id === this.selectedId ? 'true' : 'false');
             row.className = `bestiary-row${entry.id === this.selectedId ? ' selected' : ''}${entry.discovered ? '' : ' is-unknown'}`;
             row.dataset.actorId = entry.id;
             row.textContent = entry.name;
@@ -60,6 +64,29 @@ export class Window_Bestiary extends Window_Base {
             });
             this.listEl.appendChild(row);
         }
+    }
+
+    onKeyDown(e) {
+        if (!this.entries.length) return false;
+        let idx = this.entries.findIndex(en => en.id === this.selectedId);
+        if (idx === -1) idx = 0;
+        let nextIdx = idx;
+        if (e.key === 'ArrowDown') nextIdx = Math.min(this.entries.length - 1, idx + 1);
+        else if (e.key === 'ArrowUp') nextIdx = Math.max(0, idx - 1);
+        else if (e.key === 'Home') nextIdx = 0;
+        else if (e.key === 'End') nextIdx = this.entries.length - 1;
+        else return false;
+
+        const nextEntry = this.entries[nextIdx];
+        this.selectedId = nextEntry.id;
+        this.renderList();
+        this.renderDetail();
+        const btn = this.listEl.querySelector(`.bestiary-row[data-actor-id="${nextEntry.id}"]`);
+        if (btn) {
+            btn.focus();
+            btn.scrollIntoView?.({ block: 'nearest' });
+        }
+        return true;
     }
 
     renderDetail() {

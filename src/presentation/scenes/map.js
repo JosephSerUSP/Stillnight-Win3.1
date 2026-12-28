@@ -315,7 +315,8 @@ export class Scene_Map extends Scene_Base {
     this.hud.updateStatus({
       gold: this.party.gold,
       items: this.party.inventory.length,
-      runActive: this.runActive
+      runActive: this.runActive,
+      quests: this.session?.quests?.active?.length || 0
     });
     this.hud.setMode("Exploration");
   }

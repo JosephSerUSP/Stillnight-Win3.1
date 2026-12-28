@@ -103,6 +103,9 @@ export class WindowManager {
           }
           return false;
       }
+      if (typeof topWindow.onKeyDown === 'function' && topWindow.onKeyDown(e)) {
+          return true;
+      }
       return false;
   }
   updateState() {

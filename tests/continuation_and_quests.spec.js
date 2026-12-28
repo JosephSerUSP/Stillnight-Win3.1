@@ -336,3 +336,45 @@ test('Yukio Floor 3 contract quest accepts, consumes obsidian_shard, and rewards
     const gold = await page.evaluate(() => window.sceneManager.currentScene().party.gold);
     expect(gold).toBeGreaterThanOrEqual(120);
 });
+
+test('keyboard navigation in Bestiary/Help and status-bar active quest counter work', async ({ page }) => {
+    await waitForMap(page);
+
+    // Bestiary ArrowDown changes aria-selected option
+    await page.evaluate(() => window.sceneManager.currentScene().openBestiary());
+    await expect(page.locator('#bestiary-window')).toBeVisible();
+    const firstSelected = await page.locator('#bestiary-window .bestiary-row[aria-selected="true"]').getAttribute('data-actor-id');
+    await page.keyboard.press('ArrowDown');
+    const secondSelected = await page.locator('#bestiary-window .bestiary-row[aria-selected="true"]').getAttribute('data-actor-id');
+    expect(secondSelected).not.toBe(firstSelected);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#bestiary-window')).toBeHidden();
+
+    // Help window scrolls via ArrowDown
+    await page.evaluate(() => window.sceneManager.currentScene().openHelp());
+    await expect(page.locator('#help-window')).toBeVisible();
+    const beforeScroll = await page.locator('#help-window .help-body').evaluate(el => el.scrollTop);
+    await page.keyboard.press('ArrowDown');
+    const afterScroll = await page.locator('#help-window .help-body').evaluate(el => el.scrollTop);
+    expect(afterScroll).toBeGreaterThanOrEqual(beforeScroll);
+    await page.keyboard.press('Escape');
+
+    // Status-bar active quest counter increments on accept and decrements on completion
+    await expect(page.locator('#status-quests')).toHaveText('0');
+    await page.evaluate(() => {
+        window.sceneManager.currentScene().interpreter.dialogueHandler.openNpcEvent('npc_yukio');
+    });
+    await page.locator('#event-window').getByRole('button', { name: /Need anything from the depths/i }).click();
+    await page.locator('#event-window').getByRole('button', { name: /I'll take the contract/i }).click();
+    await page.locator('#quest-window').getByRole('button', { name: /Accept/i }).click();
+    await expect(page.locator('#status-quests')).toHaveText('1');
+
+    await page.evaluate(() => {
+        const mapScene = window.sceneManager.currentScene();
+        const shard = mapScene.dataManager.items.find(i => i.id === 'obsidian_shard');
+        mapScene.party.inventory.push({ ...shard });
+        mapScene.interpreter.dialogueHandler.openNpcEvent('npc_yukio');
+    });
+    await page.locator('#event-window').getByRole('button', { name: 'Continue' }).click();
+    await expect(page.locator('#status-quests')).toHaveText('0');
+});

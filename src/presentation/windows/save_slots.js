@@ -11,6 +11,7 @@ export class Window_SaveSlots extends Window_Base {
 
         this.listEl = document.createElement("div");
         this.listEl.className = "save-slots-list";
+        this.listEl.setAttribute("role", "list");
         this.content.appendChild(this.listEl);
 
         this.btnClose = this.addButton("Close", () => {
@@ -29,6 +30,7 @@ export class Window_SaveSlots extends Window_Base {
         slots.forEach(({ slot, label, summary }) => {
             const row = document.createElement("div");
             row.className = "save-slot-row";
+            row.setAttribute("role", "listitem");
             row.dataset.slot = String(slot);
 
             const info = document.createElement("div");
@@ -83,6 +85,7 @@ export class Window_SaveSlots extends Window_Base {
             const btnSave = document.createElement("button");
             btnSave.className = "win-btn";
             btnSave.textContent = "Save";
+            btnSave.setAttribute("aria-label", `Save to Slot ${slot}`);
             btnSave.disabled = !canSave;
             btnSave.addEventListener("click", () => { if (onSave) onSave(slot); });
             actions.appendChild(btnSave);
@@ -90,6 +93,7 @@ export class Window_SaveSlots extends Window_Base {
             const btnLoad = document.createElement("button");
             btnLoad.className = "win-btn";
             btnLoad.textContent = "Load";
+            btnLoad.setAttribute("aria-label", `Load Slot ${slot}`);
             btnLoad.disabled = !summary || Boolean(summary.corrupt);
             btnLoad.addEventListener("click", () => { if (onLoad) onLoad(slot); });
             actions.appendChild(btnLoad);
@@ -97,6 +101,7 @@ export class Window_SaveSlots extends Window_Base {
             const btnDelete = document.createElement("button");
             btnDelete.className = "win-btn";
             btnDelete.textContent = "Delete";
+            btnDelete.setAttribute("aria-label", `Delete Slot ${slot}`);
             btnDelete.disabled = !summary;
             btnDelete.addEventListener("click", () => { if (onDelete) onDelete(slot); });
             actions.appendChild(btnDelete);
@@ -104,5 +109,29 @@ export class Window_SaveSlots extends Window_Base {
             row.appendChild(actions);
             this.listEl.appendChild(row);
         });
+    }
+
+    onKeyDown(e) {
+        if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return false;
+        const rows = Array.from(this.listEl.querySelectorAll('.save-slot-row'));
+        if (rows.length === 0) return false;
+        const active = document.activeElement;
+        let rowIdx = rows.findIndex(r => r.contains(active));
+        if (rowIdx === -1) rowIdx = 0;
+        const nextRowIdx = e.key === 'ArrowDown'
+            ? Math.min(rows.length - 1, rowIdx + 1)
+            : Math.max(0, rowIdx - 1);
+        const currentButtons = Array.from(rows[rowIdx].querySelectorAll('button'));
+        const colIdx = Math.max(0, currentButtons.indexOf(active));
+        const nextButtons = Array.from(rows[nextRowIdx].querySelectorAll('button'));
+        const target = (nextButtons[colIdx] && !nextButtons[colIdx].disabled)
+            ? nextButtons[colIdx]
+            : nextButtons.find(b => !b.disabled);
+        if (target) {
+            target.focus();
+            target.scrollIntoView?.({ block: 'nearest' });
+            return true;
+        }
+        return false;
     }
 }

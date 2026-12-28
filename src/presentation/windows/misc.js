@@ -10,6 +10,7 @@ export class Window_Help extends Window_Base {
 
     // Use a panel for the help content
     const body = this.createPanel();
+    this.bodyEl = body;
     body.className = "window-panel help-body"; // keep help-body for specific styling if needed
     body.style.flexGrow = "1";
     body.style.overflowY = "auto";
@@ -52,6 +53,20 @@ export class Window_Help extends Window_Base {
     `;
 
     this.btnOk = this.addButton("Close", () => this.onUserClose());
+  }
+
+  onKeyDown(e) {
+    if (!this.bodyEl) return false;
+    const stepMap = {
+      ArrowDown: 40,
+      ArrowUp: -40,
+      PageDown: 180,
+      PageUp: -180
+    };
+    const delta = stepMap[e.key];
+    if (delta === undefined) return false;
+    this.bodyEl.scrollTop += delta;
+    return true;
   }
 }
 

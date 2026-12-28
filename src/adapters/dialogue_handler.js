@@ -275,6 +275,7 @@ export class DialogueHandler {
                     this.scene.setStatus(`Quest accepted: ${quest.name}`);
                     AudioAdapter.play('UI_SELECT');
                     this.windowManager.close(this.scene.hudManager.questWindow);
+                    this.scene.updateAll();
 
                     const nextState = choice.acceptState || choice.nextState;
                     if (this.director?.walker && nextState) {

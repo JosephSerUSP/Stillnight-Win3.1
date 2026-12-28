@@ -436,6 +436,7 @@ export class Window_Desktop extends Window_Base {
                                          { type: 'label', props: { text: ' | Cards: ' } }, { type: 'label', props: { id: 'status-cards', text: '1' } },
                                          { type: 'label', props: { text: ' | Run: ' } }, { type: 'label', props: { id: 'status-run', text: 'Active' } },
                                          { type: 'label', props: { text: ' | Items: ' } }, { type: 'label', props: { id: 'status-items', text: '0' } },
+                                         { type: 'label', props: { text: ' | Quests: ' } }, { type: 'label', props: { id: 'status-quests', text: '0' } },
                                      ]
                                  }
                              ]
@@ -456,6 +457,7 @@ export class Window_Desktop extends Window_Base {
         this.statusCardsEl = layout.querySelector("#status-cards");
         this.statusRunEl = layout.querySelector("#status-run");
         this.statusItemsEl = layout.querySelector("#status-items");
+        this.statusQuestsEl = layout.querySelector("#status-quests");
     }
 
     buildMenuBar(parent) {
@@ -661,6 +663,7 @@ export class Window_Desktop extends Window_Base {
         if (state.cards !== undefined) this.statusCardsEl.textContent = state.cards;
         if (state.runActive !== undefined) this.statusRunEl.textContent = state.runActive ? "Active" : "Over";
         if (state.items !== undefined) this.statusItemsEl.textContent = state.items;
+        if (state.quests !== undefined && this.statusQuestsEl) this.statusQuestsEl.textContent = state.quests;
     }
 
     setMode(mode) {
