@@ -133,6 +133,13 @@ Coverage: `tests/finale.node.js` and `tests/finale.spec.js`.
 - **Win3.1 Save Slots dialog**: added `Window_SaveSlots` (`src/presentation/windows/save_slots.js`), mounted via `HUDManager`, exposed under `Game → Save Slots...`, and wired through `Scene_Map.openSaveSlots()` with save/load/delete actions, overwrite confirmation, and `[In Battle]` / `[In Dialogue]` / `[Run Over]` / `[Corrupt]` tags.
 - **Cleanup**: removed the 5 obsolete unreferenced scripts under `tests/manual/` and added automated coverage in `tests/improvements.node.js` and `tests/exploration_run.spec.js`.
 
+### Portraits, Decomposition, Win3.1 Polish & E2E Coverage (Tracks 1, 2, 3, 5 — 2026-12)
+
+- **Track 1 — Assets & Integrity**: fixed case-sensitive `spriteKey` mismatches for `golem` (`Golem`) and `crimsonLord` (`Vampire`), generated and fitted a `128×192` retro pixel-art `assets/portraits/warden.png`, and added case-sensitive disk asset assertions (portraits, location art, event images, MIDI tracks) to `tests/content_integrity.node.js`.
+- **Track 3 — Coordinator Decomposition**: split `src/presentation/windows/utils.js` (`unit_slots.js`, `creature_info.js`), `src/adapters/interpreter_adapter.js` (`recruit_handler.js`, `dialogue_handler.js`), and `src/presentation/scenes/map.js` (`src/presentation/controllers/{checkpoint,party_menu,settings}_controller.js`), preserving all public APIs and ESLint boundaries.
+- **Track 5 — Win3.1 Polish**: added `#desktop-tray` / `#btn-restore-app` minimize-restore strip, double-click title-bar maximize/restore, consistent `:focus-visible` dotted rings, and etched disabled button styling.
+- **Track 2 — E2E Coverage**: added `tests/continuation_and_quests.spec.js` testing mid-battle/mid-dialogue checkpoint reload continuation, `silent_shipment` → `guild_pass` → dungeon descent, Floor 4 `shattered_blade` chest clearing → `Shattered Edge` shop unlock, battle keyboard shortcuts (`F`, `I`, `Escape`), and Win3.1 minimize/restore tray.
+
 ### 3-Track Ontological Refactor (2026-12)
 
 - **Track A — True Combat Ontology**: unified `data/elements.json` onto the 5-color pentagon (`Red`/`Green`/`Blue`/`White`/`Black`) with shared `calculateElementMultiplier` (`src/engine/rules/elements.js`); added `poison` to `data/states.js` with negative-`HRG` DoT; implemented `restriction >= 4` action skipping and `removeAtDamage` wake checks; implemented real `CRI`, `EVA`, `DEF`, and Front/Back (`1.15x`/`0.85x`) row modifiers in `BattleSystem`; emitted `hpBefore`/`hpAfter` deltas from `EffectSystem` for live HP gauge animations; moved battle-start passives, fleeing, victory rewards, and post-battle healing into `BattleSystem` / `BattleAdapter`.
