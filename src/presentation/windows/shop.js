@@ -28,9 +28,9 @@ export class Window_Shop extends Window_Selectable {
             },
             {
                 type: 'flex', // Gold Row
-                props: { className: 'window-row' },
+                props: { className: 'window-row', style: { gap: '4px' } },
                 children: [
-                    { type: 'label', props: { text: 'Current gold: ' } },
+                    { type: 'label', props: { text: 'Current gold:' } },
                     { type: 'label', props: { className: 'shop-gold' } }
                 ]
             },

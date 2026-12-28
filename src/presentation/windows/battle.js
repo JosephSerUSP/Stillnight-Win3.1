@@ -13,7 +13,7 @@ const GAUGE_LENGTH_SUMMONER = 40;
 export class Window_Battle extends Window_Base {
   constructor() {
     // Increased size to 600x480 to fit the summoner and new layout
-    super('center', 'center', 600, 480, { title: "Battle – Stillnight" });
+    super('center', 'center', 600, 520, { title: "Battle – Stillnight" });
 
     // Store for context lookups and presentation-only visibility (never mutate domain battlers)
     this.screenData = null;
@@ -52,9 +52,10 @@ export class Window_Battle extends Window_Base {
             style: {
                 gap: '4px',
                 padding: '4px',
-                justifyContent: 'center',
+                justifyContent: 'flex-start',
                 alignItems: 'center',
-                width: '100%'
+                flex: '1',
+                minWidth: '0'
             }
         },
         children: [
@@ -253,27 +254,27 @@ export class Window_Battle extends Window_Base {
         let battlerId = '';
         let showMp = false;
         let gaugeLength = GAUGE_LENGTH_STANDARD;
-        let battlerH = 48;
-        let battlerW = 256;
+        const rowStride = 56;
+        const battlerW = 256;
 
-        // Default positioning logic
+        // Default positioning logic (compact 3-row spacing keeps Commander visible)
         left = battlerW / 8 + (idx % 2) * battlerW;
-        top = battlerH + Math.floor(idx / 2) * battlerH;
+        top = 28 + Math.floor(idx / 2) * rowStride;
 
         if (isEnemy) {
             battlerId = `battler-enemy-${idx}`;
         } else if (isSummoner) {
             // Summoner (3rd row) - Fixed to center
-            top = battlerH * 7;
+            top = 266;
             left = 0;
             width = "100%";
             textAlign = "center";
-            battlerId = `battler-summoner`; 
+            battlerId = `battler-summoner`;
             showMp = true;
             gaugeLength = GAUGE_LENGTH_SUMMONER;
         } else {
             // Party members
-            top += battlerH * 2;
+            top = 148 + Math.floor(idx / 2) * rowStride;
             battlerId = `battler-party-${idx}`;
         }
 
