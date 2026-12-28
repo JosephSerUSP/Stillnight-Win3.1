@@ -1,5 +1,37 @@
 import { findPath } from "../../core/pathfinding.js";
 
+/**
+ * Creates a plain JSON-serializable floor event record so generated and restored
+ * floor events share the exact same shape and prototype.
+ * @param {number} x
+ * @param {number} y
+ * @param {Object} [data={}]
+ * @returns {Object}
+ */
+export function createEventRecord(x, y, data = {}) {
+    const record = {
+        x,
+        y,
+        type: data.type,
+        symbol: data.symbol || "?",
+        cssClass: data.cssClass || "",
+        // triggers: 'touch' (interact), 'step' (enter)
+        trigger: data.trigger || "touch",
+        // Scripts: { onInteract: [], onEnter: [], onSight: [] }
+        scripts: data.scripts || {},
+        hidden: data.hidden || false,
+        trapValue: data.trapValue || 0,
+        behavior: data.behavior || null,
+        encounterData: data.encounterData || null,
+        isSneakAttack: data.isSneakAttack || false,
+        isPlayerFirstStrike: data.isPlayerFirstStrike || false,
+        // By default, events are NOT obstacles unless explicitly set.
+        isObstacle: data.isObstacle === true
+    };
+    if (data.id) record.id = data.id;
+    return record;
+}
+
 export function trapPerception(party) {
     return party.members.reduce((best, member) => Math.max(best, member.getPassiveValue("SEE_TRAPS")), 0);
 }

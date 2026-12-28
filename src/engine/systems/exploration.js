@@ -1,14 +1,16 @@
 import { advanceChaser, canSeeEvent, trapPerception } from "../rules/exploration.js";
 import { ExplorationState } from "../session/exploration_state.js";
 import { RandomWalkGenerator, FixedLayoutGenerator } from "../../generators/dungeon_generator.js";
+import { rng } from "../../core/rng.js";
 
 /**
  * System for Exploration logic (Movement, Interaction, Visibility).
  */
 export class ExplorationSystem {
-    constructor() {
-        this.randomGenerator = new RandomWalkGenerator();
-        this.fixedGenerator = new FixedLayoutGenerator();
+    constructor({ rng: rngInstance = rng } = {}) {
+        this.rng = rngInstance;
+        this.randomGenerator = new RandomWalkGenerator({ rng: rngInstance });
+        this.fixedGenerator = new FixedLayoutGenerator({ rng: rngInstance });
     }
 
     /**
@@ -32,9 +34,9 @@ export class ExplorationSystem {
         return state;
     }
 
-    generateFloor(meta, index, { eventDefs, npcData, party, actors }) {
+    generateFloor(meta, index, { eventDefs, npcData, party, actors, rng: runRng }) {
         const generator = meta.layout ? this.fixedGenerator : this.randomGenerator;
-        return generator.generate(meta, index, eventDefs, npcData, party, actors);
+        return generator.generate(meta, index, eventDefs, npcData, party, actors, { rng: runRng || this.rng });
     }
 
     /**

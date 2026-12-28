@@ -1,11 +1,13 @@
 import { QuestLogState } from "./quest_state.js";
 import { RunRecord } from "./run_record.js";
 import { InterpreterState } from "./interpreter_state.js";
+import { RNG } from "../../core/rng.js";
+import { createContentCatalog } from "../data/registry.js";
 
 /**
  * Single runtime source of truth for an active run.
  * Holds party, exploration, quests, run record, optional suspended battle,
- * interpreter/dialogue cursor, and captured PRNG state.
+ * interpreter/dialogue cursor, an owned PRNG instance, and an immutable content catalog.
  */
 export class GameSession {
     constructor({
@@ -15,7 +17,8 @@ export class GameSession {
         record = null,
         battle = null,
         interpreter = null,
-        rng = null
+        rng = null,
+        content = null
     } = {}) {
         this.party = party;
         this.exploration = exploration;
@@ -23,7 +26,15 @@ export class GameSession {
         this.record = record || new RunRecord();
         this.battle = battle || null;
         this.interpreter = interpreter || new InterpreterState();
-        this.rng = rng || null;
+        if (rng instanceof RNG) {
+            this.rng = rng;
+        } else {
+            this.rng = new RNG();
+            if (rng && typeof rng === 'object') {
+                this.rng.setState(rng);
+            }
+        }
+        this.content = createContentCatalog(content);
     }
 
     isActive() {

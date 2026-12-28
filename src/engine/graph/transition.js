@@ -1,5 +1,5 @@
 import { QuestSystem } from "../systems/quest.js";
-import { random } from "../../core/utils.js";
+import { random, rng } from "../../core/utils.js";
 
 export class TransitionLogic {
     /**
@@ -81,7 +81,7 @@ export class TransitionLogic {
             case 'random': {
                 // Format: random:0.5 (50% chance)
                 const chance = parseFloat(parts[1]);
-                return random() < chance;
+                return random(session?.rng || rng) < chance;
             }
 
             default:

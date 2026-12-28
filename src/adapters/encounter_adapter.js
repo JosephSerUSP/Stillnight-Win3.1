@@ -1,5 +1,5 @@
 import { Game_Battler } from "../objects/battler.js";
-import { randInt, pickWeighted } from "../core/utils.js";
+import { randInt, pickWeighted, rng } from "../core/utils.js";
 import { Registry } from "../engine/data/registry.js";
 
 const MAX_ECHO_LEVEL = 8;
@@ -15,12 +15,14 @@ export class EncounterAdapter {
      * @param {Object|string} encounterData - Specific encounter ID or config.
      * @param {number} depth - Dungeon depth.
      * @param {Object} _dataManager - Optional content loader fallback.
+     * @param {{ rng?: import("../core/rng.js").RNG, content?: Object }} [options={}]
      * @returns {Array<Game_Battler>} List of enemy instances.
      */
-    static generateEnemies(mapFloor, encounterData, depth, _dataManager) {
+    static generateEnemies(mapFloor, encounterData, depth, _dataManager, options = {}) {
         const enemies = [];
-        // Use Registry if available, else fallback to dataManager or empty
-        const actors = Registry.get('actors') || (_dataManager ? _dataManager.actors : []);
+        const r = options.rng || rng;
+        // Prefer session content catalog, then global Registry, then dataManager fallback
+        const actors = options.content?.get?.('actors') || Registry.get('actors') || (_dataManager ? _dataManager.actors : []);
 
         if (!actors || actors.length === 0) return [];
 
@@ -30,7 +32,7 @@ export class EncounterAdapter {
 
             if (encId) {
                  const maxEnemies = 3;
-                 const enemyCount = (encounterData.count) ? encounterData.count : randInt(1, maxEnemies);
+                 const enemyCount = (encounterData.count) ? encounterData.count : randInt(1, maxEnemies, r);
                  const tpl = actors.find(a => a.id === encId);
                  if (tpl) {
                      // If it's a boss (role='Boss'), just 1.
@@ -57,9 +59,9 @@ export class EncounterAdapter {
                 const maxEnemies = 3;
                 // Scene_Battle used logic: if floorIndex === 0 ? 2 : 3.
                 // We'll approximate or let caller handle count.
-                const enemyCount = randInt(1, maxEnemies);
+                const enemyCount = randInt(1, maxEnemies, r);
                 for (let i = 0; i < enemyCount; i++) {
-                    const encounter = pickWeighted(mapFloor.encounters);
+                    const encounter = pickWeighted(mapFloor.encounters, r);
                     if (encounter) {
                         const tpl = actors.find(a => a.id === encounter.id);
                         if (tpl) {
@@ -68,7 +70,7 @@ export class EncounterAdapter {
                             // Fallback
                             const ordinary = actors.filter(a => a.role !== 'Boss' && a.role !== 'Summoner');
                             const pool = ordinary.length > 0 ? ordinary : actors;
-                            const randomTpl = pool[randInt(0, pool.length - 1)];
+                            const randomTpl = pool[randInt(0, pool.length - 1, r)];
                             enemies.push(new Game_Battler(randomTpl, depth, true));
                         }
                     }
@@ -78,9 +80,9 @@ export class EncounterAdapter {
                 const ordinary = actors.filter(a => a.role !== 'Boss' && a.role !== 'Summoner');
                 const pool = ordinary.length > 0 ? ordinary : actors;
                 const maxEnemies = 2;
-                const enemyCount = randInt(1, maxEnemies);
+                const enemyCount = randInt(1, maxEnemies, r);
                 for (let i = 0; i < enemyCount; i++) {
-                  const tpl = pool[randInt(0, pool.length - 1)];
+                  const tpl = pool[randInt(0, pool.length - 1, r)];
                   enemies.push(new Game_Battler(tpl, depth, true));
                 }
             }

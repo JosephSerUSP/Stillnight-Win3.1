@@ -107,8 +107,15 @@ Coverage: `tests/finale.node.js` and `tests/finale.spec.js`.
 
 ### Remaining ownership gaps
 
-- **Global singletons**: `rng` and `Registry` remain module-level singletons rather than instance-scoped dependencies threaded into every system call (though `GameSession` now carries `rng` state across checkpoints).
-- **Imperative script mid-wait suspension**: graph-based NPC dialogue cursors and active battle turns now serialize and resume through `GameSession`, whereas imperative multi-step `InterpreterAdapter.executeSequence` async waits still complete in place before unlocking input.
+- **Imperative script mid-wait suspension**: graph-based NPC dialogue cursors and active battle turns serialize and resume through `GameSession`, whereas imperative multi-step `InterpreterAdapter.executeSequence` async waits still complete in place before unlocking input.
+- **Test-only legacy facades**: `Game_Action` (`src/objects/action.js`) and `Game_Event` (`src/objects/event.js`) remain exposed solely on the `?test=true` debug surface (`src/debug_tools.js`) for backwards compatibility with existing Playwright specs; production code no longer depends on them.
+
+### Global Singleton Decoupling & Legacy Retirement (Proposal 3, 2026-12)
+
+- **Instance-scoped RNG & immutable content (`ContentCatalog`)**: `GameSession` (`src/engine/session/game_session.js`) now owns an `RNG` instance and a frozen `ContentCatalog` (`src/engine/data/registry.js`). `createRun()`, `SessionSerializer`, `BattleSystem`, `BattleAdapter`, `ExplorationSystem`, `DungeonGenerator`, `EncounterRules`, `EncounterAdapter`, `EffectSystem`, `ProgressionSystem`, `TransitionLogic`, `InterpreterSystem`, and `InterpreterAdapter` accept/thread session-scoped `{ rng, content }` while keeping module-level `rng` and `Registry` as backwards-compatible defaults for standalone tests and golden-log harnesses.
+- **Retired duplicate `Game_Action` execution**: extracted pure consumable execution into `useConsumableItem` (`src/engine/rules/item_use.js`). Both `BattleSystem._executeItem` and `Scene_Map.useItem` now route through it, and `Game_Action` is reduced to a `@deprecated` `?test=true` compatibility facade.
+- **Unified plain floor event records**: extracted `createEventRecord` (`src/engine/rules/exploration.js`). `DungeonGenerator` now emits plain JSON-serializable records matching checkpoint-restored floors field-for-field, and `Game_Event` is reduced to a `@deprecated` `?test=true` wrapper.
+- **Pre-commit fixes**: restored `GIVE_ITEM` `itemType: 'random'` treasure selection (excluding `key` and `quest` items) and excluded `quest` items from shop buy-fallback/sell lists.
 
 ### 3-Track Ontological Refactor (2026-12)
 

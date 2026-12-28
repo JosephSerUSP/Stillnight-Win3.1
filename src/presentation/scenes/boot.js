@@ -36,7 +36,7 @@ export class Scene_Boot extends Scene_Base {
         let session;
         try {
             const text = runStorage.read();
-            if (text) session = SessionSerializer.readCheckpoint(text);
+            if (text) session = SessionSerializer.readCheckpoint(text, this.contentLoader);
         } catch (error) {
             console.error("Failed to load save:", error);
         }

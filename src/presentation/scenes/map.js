@@ -3,7 +3,7 @@ import { Scene_Battle } from "./battle.js";
 import { Scene_Shop } from "./shop.js";
 import { createRun } from "../../engine/session/new_run.js";
 import { Game_Battler } from "../../objects/battler.js";
-import { Game_Action } from "../../objects/action.js";
+import { useConsumableItem } from "../../engine/rules/item_use.js";
 import { InterpreterAdapter } from "../../adapters/interpreter_adapter.js";
 import { HUDManager } from "../managers/hud_manager.js";
 import { ThemeManager } from "../managers/theme.js";
@@ -520,7 +520,7 @@ export class Scene_Map extends Scene_Base {
   /**
    * Executes a map event.
    * @method executeEvent
-   * @param {import("../../objects/event.js").Game_Event} event - The event to execute.
+   * @param {Object} event - The plain floor event record to execute.
    */
   executeEvent(event) {
       if (event.scripts && event.scripts.onInteract) {
@@ -818,7 +818,7 @@ export class Scene_Map extends Scene_Base {
   }
 
   restoreCheckpoint(text) {
-    const session = SessionSerializer.readCheckpoint(text);
+    const session = SessionSerializer.readCheckpoint(text, this.dataManager);
     const previous = this.session;
     this.bindSession(session);
     try {
@@ -894,9 +894,13 @@ export class Scene_Map extends Scene_Base {
   }
 
   useItem(item, target) {
-      const action = new Game_Action(this.party);
-      action.setItem(item, this.dataManager);
-      const events = action.apply(target, this.dataManager);
+      const events = useConsumableItem({
+          party: this.party,
+          subject: this.party,
+          item,
+          target,
+          rng: this.session?.rng
+      });
 
       if (events.length > 0) {
           events.forEach(e => {

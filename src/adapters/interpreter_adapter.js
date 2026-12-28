@@ -33,6 +33,8 @@ export class InterpreterAdapter {
             party: this.party,
             map: this.map,
             quests: this.session.quests,
+            rng: this.session?.rng,
+            content: this.session?.content,
             dataManager: this.dataManager
         };
 
@@ -45,6 +47,8 @@ export class InterpreterAdapter {
             party: this.party,
             map: this.map,
             quests: this.session.quests,
+            rng: this.session?.rng,
+            content: this.session?.content,
             dataManager: this.dataManager
         };
 
@@ -294,9 +298,10 @@ export class InterpreterAdapter {
         }
 
         if (!recruit) {
+            const r = this.session?.rng;
             const floor = this.map.floors[this.map.floorIndex];
             if (floor && floor.recruits && floor.recruits.length > 0) {
-                const recruitId = floor.recruits[randInt(0, floor.recruits.length - 1)];
+                const recruitId = floor.recruits[randInt(0, floor.recruits.length - 1, r)];
                 recruit = this.dataManager.actors.find(a => a.id === recruitId);
             }
             if (!recruit) {
@@ -305,11 +310,11 @@ export class InterpreterAdapter {
                     this.scene.logMessage(this.dataManager.terms.recruit.no_one_here);
                     return;
                 }
-                recruit = availableCreatures[randInt(0, availableCreatures.length - 1)];
+                recruit = availableCreatures[randInt(0, availableCreatures.length - 1, r)];
             }
         }
 
-        const cost = forcedCost !== undefined ? forcedCost : randInt(25, 75);
+        const cost = forcedCost !== undefined ? forcedCost : randInt(25, 75, this.session?.rng);
 
         renderCreatureInfo(this.scene.hudManager.recruitWindow.bodyEl, recruit, {
             showElement: true,
@@ -470,7 +475,9 @@ export class InterpreterAdapter {
         };
         const session = {
             party: this.party,
-            quests: this.session.quests
+            quests: this.session.quests,
+            rng: this.session?.rng,
+            content: this.session?.content
         };
         if (resumeNode) {
             this.director.start(graphId, { ...graphData, initialNode: resumeNode }, session, observer);
@@ -508,7 +515,9 @@ export class InterpreterAdapter {
         };
         return this.director.resumeFromCursor(cursor, graphData, {
             party: this.party,
-            quests: this.session.quests
+            quests: this.session.quests,
+            rng: this.session?.rng,
+            content: this.session?.content
         }, observer);
     }
 
@@ -597,6 +606,8 @@ export class InterpreterAdapter {
                         party: this.party,
                         map: this.map,
                         quests: this.session.quests,
+                        rng: this.session?.rng,
+                        content: this.session?.content,
                         dataManager: this.dataManager
                     };
                     const state = new InterpreterState();

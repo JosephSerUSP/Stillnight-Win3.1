@@ -1,15 +1,17 @@
 import './setup.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rng } from '../src/core/rng.js';
+import { RNG, rng } from '../src/core/rng.js';
 import { escapeHtml, sanitizeAssetKey, pickWeighted, evaluateFormula } from '../src/core/utils.js';
 import { findPath } from '../src/core/pathfinding.js';
-import { advanceChaser } from '../src/engine/rules/exploration.js';
+import { advanceChaser, createEventRecord } from '../src/engine/rules/exploration.js';
 import { calculateElementMultiplier } from '../src/engine/rules/elements.js';
+import { useConsumableItem } from '../src/engine/rules/item_use.js';
 import { BattleAdapter } from '../src/adapters/battle_adapter.js';
 import { GameSession } from '../src/engine/session/game_session.js';
 import { InterpreterState } from '../src/engine/session/interpreter_state.js';
-import { Registry } from '../src/engine/data/registry.js';
+import { Registry, createContentCatalog } from '../src/engine/data/registry.js';
+import { RandomWalkGenerator } from '../src/generators/dungeon_generator.js';
 import { TransitionLogic } from '../src/engine/graph/transition.js';
 import { DirectorSystem } from '../src/engine/systems/director.js';
 import { InterpreterSystem } from '../src/engine/systems/interpreter.js';
@@ -457,4 +459,114 @@ test('InterpreterSystem GIVE_ITEM supports itemType random and excludes key/ques
     assert.equal(party.inventory.length, 1);
     assert.equal(party.inventory[0].id, 'hp_tonic');
     assert.equal(events.some(e => e.type === 'LOG' && e.text.includes('HP Tonic')), true);
+});
+
+test('Proposal 3A: instance-scoped RNG and ContentCatalog isolate concurrent runs from globals', () => {
+    const contentA = createContentCatalog({
+        actors: testActors,
+        skills: {
+            strike: { id: 'strike', name: 'Strike', element: 'Red', target: 'enemy', effects: [{ type: 'hp_damage', formula: '4' }] }
+        },
+        elements: { Red: { strong: ['Green'], weak: ['Blue'] } },
+        states: {},
+        items: [{ id: 'tonic_a', name: 'Tonic A', type: 'consumable', effects: [{ type: 'hp_heal', value: 5 }] }]
+    });
+    const contentB = createContentCatalog({
+        actors: testActors,
+        skills: {
+            strike: { id: 'strike', name: 'Strike', element: 'Red', target: 'enemy', effects: [{ type: 'hp_damage', formula: '4' }] }
+        },
+        elements: { Red: { strong: ['Green'], weak: ['Blue'] } },
+        states: {},
+        items: [{ id: 'tonic_b', name: 'Tonic B', type: 'consumable', effects: [{ type: 'hp_heal', value: 5 }] }]
+    });
+
+    const rngA = new RNG(2026);
+    const rngB = new RNG(2026);
+    const sysA = new BattleSystem({ rng: rngA, content: contentA });
+    const sysB = new BattleSystem({ rng: rngB, content: contentB });
+
+    const makeParty = () => {
+        const p = new Game_Party();
+        p.slots[0] = new Game_Battler({ id: 'h', name: 'H', maxHp: 30, elements: ['Red'], skills: ['strike'] });
+        p.slots[4] = new Game_Battler(testActors[0]);
+        return p;
+    };
+    const makeEnemy = () => new Game_Battler({ id: 'e', name: 'E', maxHp: 30, elements: ['Green'], skills: ['strike'] }, 1, true);
+
+    const stateA = sysA.createSession({ party: makeParty(), enemies: [makeEnemy()] });
+    const stateB = sysB.createSession({ party: makeParty(), enemies: [makeEnemy()] });
+
+    // Interleave calls while advancing global rng and mutating global Registry
+    rng.seed(777);
+    rng.next();
+    sysA.planRound(stateA);
+    Registry.set('elements', { Red: { strong: [], weak: ['Green'] } });
+    rng.next();
+    sysB.planRound(stateB);
+
+    const evA = sysA.executeAction(stateA, { subject: stateA.participants.party.slots[0], target: stateA.participants.enemies[0], skillId: 'strike' });
+    rng.next();
+    const evB = sysB.executeAction(stateB, { subject: stateB.participants.party.slots[0], target: stateB.participants.enemies[0], skillId: 'strike' });
+
+    assert.equal(stateA.participants.enemies[0].hp, stateB.participants.enemies[0].hp);
+    assert.deepEqual(rngA.getState(), rngB.getState());
+    assert.equal(evA[1].value, evB[1].value);
+
+    // InterpreterSystem reads session.content + session.rng without touching global singletons
+    const interpParty = new Game_Party();
+    const interpState = new InterpreterState();
+    interpState.start([{ type: 'GIVE_ITEM', itemType: 'random' }]);
+    new InterpreterSystem().runUntilPause(interpState, { party: interpParty, content: contentA, rng: new RNG(5) });
+    assert.equal(interpParty.inventory.length, 1);
+    assert.equal(interpParty.inventory[0].id, 'tonic_a');
+    assert.equal(Object.isFrozen(contentA), true);
+});
+
+test('Proposal 3B: useConsumableItem handles field consumption without Game_Action', () => {
+    const party = new Game_Party();
+    const ally = new Game_Battler(testActors[0]);
+    ally.hp = 10;
+    ally.mp = 5;
+    ally.states.push({ id: 'weakened', turns: 2 });
+    const elixir = {
+        id: 'elixir',
+        name: 'Elixir',
+        type: 'consumable',
+        effects: [
+            { type: 'hp_heal', value: 12 },
+            { type: 'mp_heal', value: 20 },
+            { type: 'remove_status', value: 'weakened' }
+        ]
+    };
+    party.inventory.push(elixir);
+    const events = useConsumableItem({ party, subject: party, item: elixir, target: ally, rng: new RNG(42) });
+
+    assert.equal(party.inventory.length, 0);
+    assert.equal(ally.hp, 22);
+    assert.equal(ally.mp, 25);
+    assert.equal(ally.isStateAffected('weakened'), false);
+    assert.equal(events.some(e => e.type === 'use_item'), true);
+    assert.equal(events.some(e => e.type === 'heal' && e.animation === 'healing_sparkle'), true);
+    assert.equal(events.some(e => e.type === 'mp_heal'), true);
+    assert.equal(events.some(e => e.type === 'state_remove'), true);
+});
+
+test('Proposal 3C: RandomWalkGenerator emits plain event records matching deserialized checkpoints', () => {
+    const gen = new RandomWalkGenerator({ rng: new RNG(31415) });
+    const floor = gen.generate(
+        { title: 'Parity', depth: 1, events: [{ id: 'enemy', count: 1 }] },
+        0,
+        [{ id: 'enemy', type: 'enemy', symbol: 'E', behavior: 'chase' }],
+        [],
+        null,
+        testActors
+    );
+    assert.ok(floor.events.length >= 1);
+    const generated = floor.events[0];
+    assert.equal(Object.getPrototypeOf(generated), Object.prototype);
+
+    const expected = createEventRecord(generated.x, generated.y, generated);
+    const roundTripped = JSON.parse(JSON.stringify(generated));
+    assert.deepEqual(roundTripped, expected);
 });

@@ -1,5 +1,5 @@
 import { Game_Battler } from "../../objects/battler.js";
-import { random } from "../../core/utils.js";
+import { random, rng } from "../../core/utils.js";
 
 /**
  * @namespace EncounterRules
@@ -12,9 +12,10 @@ export const EncounterRules = {
      * @param {import("../../objects/party.js").Game_Party} party
      * @param {Object} eventData - The event data containing encounter info.
      * @param {Array} actors - The list of actor data definitions.
+     * @param {import("../../core/rng.js").RNG} [rngInstance=rng] - Optional session RNG instance.
      * @returns {Object} An object containing initiative flags (isSneakAttack, hidden, isPlayerFirstStrike).
      */
-    determineInitiative(party, eventData, actors = []) {
+    determineInitiative(party, eventData, actors = [], rngInstance = rng) {
         const result = {};
         if (!party || !eventData) return result;
 
@@ -49,17 +50,17 @@ export const EncounterRules = {
 
         if (partyInitChance > 0 && enemyInitChance > 0) {
             const totalInit = partyInitChance + enemyInitChance;
-            if (random() < partyInitChance / totalInit) {
+            if (random(rngInstance) < partyInitChance / totalInit) {
                 partyWins = true;
             } else {
                 enemyWins = true;
             }
         } else if (partyInitChance > 0) {
-            if (random() < partyInitChance) {
+            if (random(rngInstance) < partyInitChance) {
                 partyWins = true;
             }
         } else if (enemyInitChance > 0) {
-            if (random() < enemyInitChance) {
+            if (random(rngInstance) < enemyInitChance) {
                 enemyWins = true;
             }
         }

@@ -1,4 +1,4 @@
-import { randInt, probabilisticRound } from "../../core/utils.js";
+import { randInt, probabilisticRound, rng } from "../../core/utils.js";
 
 /**
  * @class ProgressionSystem
@@ -23,7 +23,7 @@ export class ProgressionSystem {
      * @param {number} amount - XP amount.
      * @returns {Object} { leveledUp, hpGain, newLevel }
      */
-    static gainXp(battler, amount) {
+    static gainXp(battler, amount, rngInstance = rng) {
         if (amount <= 0) return { leveledUp: false, hpGain: 0, newLevel: battler.level };
 
         if (battler.level === undefined) battler.level = 1;
@@ -32,7 +32,7 @@ export class ProgressionSystem {
         const rate = battler.traits.filter(t => t.code === 'XP_RATE')
                                 .reduce((acc, t) => acc * t.value, 1.0);
 
-        const actualAmount = probabilisticRound(amount * rate);
+        const actualAmount = probabilisticRound(amount * rate, rngInstance);
         battler.xp = (battler.xp || 0) + actualAmount;
         let leveledUp = false;
         let totalHpGain = 0;
@@ -40,7 +40,7 @@ export class ProgressionSystem {
         while (battler.xp >= this.xpNeeded(battler.level, battler.expGrowth)) {
           battler.xp -= this.xpNeeded(battler.level, battler.expGrowth);
           battler.level++;
-          const hpGain = randInt(2, 4);
+          const hpGain = randInt(2, 4, rngInstance);
           battler._baseMaxHp += hpGain;
           battler.hp = battler.maxHp;
           totalHpGain += hpGain;
@@ -108,12 +108,12 @@ export class ProgressionSystem {
      * @param {import("../../objects/battler.js").Game_Battler} battler
      * @param {number} targetLevel
      */
-    static growToLevel(battler, targetLevel) {
+    static growToLevel(battler, targetLevel, rngInstance = rng) {
         if (targetLevel <= battler.level) return;
         while (battler.level < targetLevel) {
             battler.xp = 0;
             battler.level++;
-            const hpGain = randInt(2, 4);
+            const hpGain = randInt(2, 4, rngInstance);
             battler._baseMaxHp += hpGain;
         }
         battler.hp = battler.maxHp;

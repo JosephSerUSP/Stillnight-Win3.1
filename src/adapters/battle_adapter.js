@@ -100,7 +100,7 @@ export class BattleAdapter {
       : (Array.isArray(this.party.slots) ? this.party.slots.slice(0, 4) : this.party.activeMembers);
     const opponents = isEnemy ? this.party.activeMembers : this.enemies;
 
-    const dm = { states: Registry.get('states') || {} };
+    const dm = { states: this.system?.content?.get?.('states') || Registry.get('states') || {} };
     const events = battler.onTurnStart(allies, opponents, dm);
     if (this.state) {
       this.system._checkBattleEnd(this.state, events);

@@ -33,14 +33,15 @@ export class RNG {
     }
 
     /**
-     * Restores a previously captured PRNG snapshot.
-     * @param {{ seed?: number, state?: number }} saved
+     * Restores a previously captured PRNG snapshot (or copies state from another RNG instance).
+     * @param {{ seed?: number, state?: number }|RNG} saved
      */
     setState(saved) {
-        if (!saved || typeof saved !== 'object') return false;
-        const nextState = Number(saved.state);
+        const snap = typeof saved?.getState === 'function' ? saved.getState() : saved;
+        if (!snap || typeof snap !== 'object') return false;
+        const nextState = Number(snap.state);
         if (!Number.isFinite(nextState)) return false;
-        const nextSeed = Number(saved.seed);
+        const nextSeed = Number(snap.seed);
         this._seed = Number.isFinite(nextSeed) ? (nextSeed | 0) : (nextState | 0);
         this.state = nextState | 0;
         return true;

@@ -1,5 +1,5 @@
 // src/engine/rules/effects.js
-import { evaluateFormula, probabilisticRound, random } from "../../core/utils.js";
+import { evaluateFormula, probabilisticRound, random, rng } from "../../core/utils.js";
 
 /**
  * Registry and executor for immediate action effects.
@@ -71,7 +71,7 @@ EffectSystem.register('hp_heal',
     (val, source, target, context) => {
         let base = EffectSystem._evaluate(val, target, source);
         if (context.boost) base *= context.boost;
-        let value = probabilisticRound(base);
+        let value = probabilisticRound(base, context.rng || rng);
         if (value < 1) value = 1;
 
         const oldHp = target.hp;
@@ -104,7 +104,7 @@ EffectSystem.register('mp_heal',
     (val, source, target, context) => {
         let base = EffectSystem._evaluate(val, target, source);
         if (context.boost) base *= context.boost;
-        let value = probabilisticRound(base);
+        let value = probabilisticRound(base, context.rng || rng);
         if (value < 1) value = 1;
 
         const maxMp = target.maxMp || 0;
@@ -156,7 +156,7 @@ EffectSystem.register('hp_damage',
     (val, source, target, context) => {
         let base = EffectSystem._evaluate(val, target, source);
         if (context.boost) base *= context.boost;
-        let value = probabilisticRound(base);
+        let value = probabilisticRound(base, context.rng || rng);
         if (value < 1) value = 1;
 
         const oldHp = target.hp;
@@ -181,7 +181,7 @@ EffectSystem.register('add_status',
         const baseChance = (typeof val === 'object' ? val.chance : 1) ?? 1;
         const chance = baseChance * (context.boost || 1);
 
-        if (random() < chance) {
+        if (random(context.rng || rng) < chance) {
             target.addState(statusId);
             return { type: 'status', status: statusId, target };
         }
@@ -197,7 +197,7 @@ EffectSystem.register('hp_drain',
     (val, source, target, context) => {
         let base = EffectSystem._evaluate(val, target, source);
         if (context.boost) base *= context.boost;
-        let value = probabilisticRound(base);
+        let value = probabilisticRound(base, context.rng || rng);
         if (value < 1) value = 1;
 
         const hpBeforeTarget = target.hp;
@@ -238,7 +238,7 @@ EffectSystem.register('xp',
 
         const progression = context.progressionSystem;
         if (progression && typeof progression.gainXp === 'function') {
-            const result = progression.gainXp(target, value);
+            const result = progression.gainXp(target, value, context.rng);
             return { type: 'xp', value, result, target };
         }
 

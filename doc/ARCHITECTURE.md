@@ -19,11 +19,11 @@ The game **does not** rely on a central "Update Loop" for game logic.
 
 ### 2.3. Run ownership
 
-A run is represented by a `GameSession` (`src/engine/session/game_session.js`) owning `party`, `exploration`, `quests`, `record`, optional suspended `battle`, `interpreter` (including resumable graph dialogue `dialogue` cursor), and `rng` state. `createRun(content)` builds them together. The map scene presents one session at a time, and battle/shop scenes receive its party by reference. Loading a checkpoint binds the desktop to the restored `GameSession` and automatically resumes any active battle or NPC dialogue cursor.
+A run is represented by a `GameSession` (`src/engine/session/game_session.js`) owning `party`, `exploration`, `quests`, `record`, optional suspended `battle`, `interpreter` (including resumable graph dialogue `dialogue` cursor), an owned `RNG` instance, and an immutable `ContentCatalog` snapshot (`src/engine/data/registry.js`). `createRun(content)` builds them together. The map scene presents one session at a time, and battle/shop scenes receive its party and session-scoped dependencies by reference. Loading a checkpoint binds the desktop to the restored `GameSession` and automatically resumes any active battle or NPC dialogue cursor.
 
 ### 2.4. Unified Effect System
 All changes to battler state (Damage, Healing, Buffs, XP) are routed through a unified pipeline:
-1.  **Source**: `Game_Action` (Skill/Item).
+1.  **Source**: `BattleSystem` (combat skills/items) or `useConsumableItem` (`src/engine/rules/item_use.js` for field & combat consumables).
 2.  **Logic**: `EffectSystem` (Pure Logic).
 3.  **Application**: `EffectSystem.apply`.
 
@@ -139,20 +139,21 @@ UI.build(parent, {
     *   Pre-round: Command Input.
     *   Execution: Actions execute sequentially.
 
-### 7.2. Action Pipeline (Dual)
-The system uses two execution paths for actions, both utilizing `EffectSystem` for state changes.
+### 7.2. Action Pipeline
+All production actions flow through `EffectSystem` (`src/engine/rules/effects.js`):
 
 **A. Combat Pipeline (`BattleSystem`):**
-Used during combat rounds for maximum control and event batching.
+Used during combat rounds for full determinism, turn order control, and event batching.
 1.  **Selection**: `BattleSystem.getAIAction` or Player Input.
-2.  **Execution**: `BattleSystem.executeAction` calls internal handlers (`_executeSkill`).
-3.  **Resolution**: Directly invokes `EffectSystem.apply()` to generate single Event objects (aggregated by BattleSystem).
+2.  **Execution**: `BattleSystem.executeAction` calls `_executeSkill` (or delegates consumables to `useConsumableItem`).
+3.  **Resolution**: Invokes `EffectSystem.apply()` using session-scoped `{ rng, content }`.
 
-**B. Object Pipeline (`Game_Action`):**
-Used for Item/Skill usage from Menus (Scene_Map) or as a definition wrapper.
-1.  **Instantiation**: `new Game_Action(subject)`.
-2.  **Application**: `.apply(target, dataManager)` -> Returns `Event[]`.
-3.  **Effect Resolution**: Delegates to `EffectSystem.apply()`.
+**B. Field Consumable Pipeline (`useConsumableItem`):**
+Used for item usage from Menus (`Scene_Map.useItem`) and shared with `BattleSystem._executeItem`.
+1.  **Call**: `useConsumableItem({ party, subject, item, target, rng })`.
+2.  **Resolution**: Deducts the item from inventory, runs `EffectSystem.apply()`, and returns formatted `Event[]`.
+
+*(Legacy `Game_Action` in `src/objects/action.js` is retained solely as a `@deprecated` `?test=true` compatibility facade.)*
 
 ```mermaid
 flowchart LR
@@ -200,7 +201,7 @@ When modifying this codebase, strictly adhere to these rules:
 
 1.  **NO Canvas Drawing**: Never try to draw UI on a canvas. Create a `Window_X` class extending `Window_Base` and use DOM elements.
 2.  **Respect State Ownership**: Do not look for `window.$gameParty`. Access `this.party` within the context of the current Scene or Adapter.
-3.  **Use the Action Pipeline**: Do not modify HP directly in battle logic. Create a `Game_Action` and execute it to ensure logs, animations, and side-effects (like reactions) occur.
+3.  **Use the Action Pipeline**: Do not modify HP directly in battle or field item logic. Route combat actions through `BattleSystem` and consumables through `useConsumableItem` (`src/engine/rules/item_use.js`) so logs, animations, and side-effects occur.
 4.  **Async/Await Over Update**: If adding a sequence (like a tutorial), write an `async` function and `await` the steps. Do not try to implement a state-machine in an `update()` loop.
 5.  **Data-Driven**: Hardcode as little as possible. Define new items/skills in `data/` JSON files, and new behavior in `EffectSystem` or `TraitRules`.
 
@@ -208,6 +209,6 @@ When modifying this codebase, strictly adhere to these rules:
 
 ## 10. Checkpoint scope
 
-The local slot, boot restore, and JSON import use the same version 1 map checkpoint reader. Generated and restored event records both use the same chase rule. Legacy saves can omit narrative variables and run activity. The reader defaults the variables to an empty object and infers a lost run when the Commander has zero HP. Older saves lack a marker for a run completed with a living Commander.
+The local slot, boot restore, and JSON import use the same version 1 map checkpoint reader. Generated and restored floor event records are both plain JSON-serializable objects created via `createEventRecord` (`src/engine/rules/exploration.js`) and driven by the same chase rule. Legacy saves can omit narrative variables, run activity, or RNG state; the reader defaults missing fields safely and infers a lost run when the Commander has zero HP. Older saves lack a marker for a run completed with a living Commander.
 
-Battle queues, open dialogue choices and random-number position still have separate lifetimes. See the [ownership audit](refactor.md#exploration-and-checkpoint-audit) before extending checkpoints to those systems.
+Active battle state (`session.battle`), graph-based NPC dialogue cursors (`session.interpreter.dialogue`), and PRNG position (`session.rng`) are serialized and restored through `GameSession`. Only imperative multi-step `InterpreterAdapter.executeSequence` async waits still complete in place. See the [ownership audit](refactor.md#exploration-and-checkpoint-audit) for details.

@@ -1,6 +1,6 @@
 import { Game_Party } from "../../objects/party.js";
 import { Game_Battler } from "../../objects/battler.js";
-import { Registry } from "../data/registry.js";
+import { Registry, createContentCatalog } from "../data/registry.js";
 import { ExplorationState } from "./exploration_state.js";
 import { BattleState } from "./battle_state.js";
 import { InterpreterState } from "./interpreter_state.js";
@@ -8,7 +8,7 @@ import { QuestLogState } from "./quest_state.js";
 import { GameSession } from "./game_session.js";
 import { RunRecord } from "./run_record.js";
 import { WARDEN_EVENT } from "../rules/chronicle.js";
-import { rng } from "../../core/rng.js";
+import { RNG, rng } from "../../core/rng.js";
 
 function cloneData(value) {
     return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
@@ -45,27 +45,31 @@ export class SessionSerializer {
             interpreter: session.interpreter ? this.serializeInterpreter(session.interpreter) : null,
             quests: session.quests ? this.serializeQuestLog(session.quests) : null,
             record: session.record ? JSON.parse(JSON.stringify(session.record)) : null,
-            rng: session.rng ? cloneData(session.rng) : rng.getState()
+            rng: typeof session.rng?.getState === 'function'
+                ? session.rng.getState()
+                : (session.rng ? cloneData(session.rng) : rng.getState())
         };
     }
 
     /**
      * Restores the session state from a JSON object.
      * @param {Object} json - The serialized data.
-     * @returns {Object} The session object.
+     * @param {Object|null} [content=null] - Optional content catalog/loader source.
+     * @returns {GameSession|null} The session object.
      */
-    static fromJSON(json) {
+    static fromJSON(json, content = null) {
         if (!json) return null;
 
+        const catalog = createContentCatalog(content);
         const session = {};
-        session.party = this.deserializeParty(json.party);
+        session.party = this.deserializeParty(json.party, catalog);
 
         if (json.exploration) {
             session.exploration = this.deserializeExploration(json.exploration);
         }
 
         if (json.battle) {
-            session.battle = this.deserializeBattle(json.battle, session.party);
+            session.battle = this.deserializeBattle(json.battle, session.party, catalog);
         }
 
         if (json.interpreter) {
@@ -81,19 +85,24 @@ export class SessionSerializer {
         }
 
         session.record = Object.assign(new RunRecord(), json.record);
-        session.rng = json.rng ? cloneData(json.rng) : null;
+        const sessionRng = new RNG();
+        if (json.rng) {
+            sessionRng.setState(json.rng);
+        }
+        session.rng = json.rng ? sessionRng : null;
+        session.content = catalog;
 
         return new GameSession(session);
     }
 
     // A player checkpoint must contain a playable map. The lower-level codec
     // also handles partial sessions used by engine tools.
-    static readCheckpoint(text) {
+    static readCheckpoint(text, content = null) {
         const data = JSON.parse(text);
         if (data?.version !== 1 || !Array.isArray(data.party?.slots) || !Array.isArray(data.exploration?.floors)) {
             throw new Error("Expected a version 1 Stillnight map save.");
         }
-        const session = this.fromJSON(data);
+        const session = this.fromJSON(data, content);
         const map = session.exploration;
         if (!map?.config || typeof map.config !== 'object') {
             throw new Error("The saved map is incomplete.");
@@ -128,7 +137,7 @@ export class SessionSerializer {
         };
     }
 
-    static deserializeParty(data) {
+    static deserializeParty(data, content = null) {
         if (!data) return new Game_Party();
         const party = new Game_Party();
         party.gold = data.gold;
@@ -138,7 +147,7 @@ export class SessionSerializer {
         party.variables = data.variables || {};
 
         if (Array.isArray(data.slots)) {
-            party.slots = data.slots.map(s => s ? this.deserializeBattler(s) : null);
+            party.slots = data.slots.map(s => s ? this.deserializeBattler(s, content) : null);
         }
         return party;
     }
@@ -169,8 +178,8 @@ export class SessionSerializer {
         };
     }
 
-    static deserializeBattler(data) {
-        const actors = Registry.get('actors') || [];
+    static deserializeBattler(data, content = null) {
+        const actors = content?.get?.('actors') || Registry.get('actors') || [];
         const actorData = actors.find(a => a.id === data.actorId) || { id: data.actorId };
 
         // Use create but we want to manually restore state
@@ -258,8 +267,8 @@ export class SessionSerializer {
         };
     }
 
-    static deserializeBattle(data, party) {
-        const enemies = (data.participants?.enemies || []).map(e => this.deserializeBattler(e));
+    static deserializeBattle(data, party, content = null) {
+        const enemies = (data.participants?.enemies || []).map(e => this.deserializeBattler(e, content));
         const battle = new BattleState({ party, enemies });
         battle.round = data.round || 0;
         battle.tileX = data.tileX || 0;
@@ -284,8 +293,8 @@ export class SessionSerializer {
                 let action = null;
                 if (entry.action) {
                     const item = entry.action.skillId
-                        ? Registry.getSkill(entry.action.skillId)
-                        : (entry.action.itemId ? Registry.getItem(entry.action.itemId) : null);
+                        ? (content?.getSkill?.(entry.action.skillId) ?? Registry.getSkill(entry.action.skillId))
+                        : (entry.action.itemId ? (content?.getItem?.(entry.action.itemId) ?? Registry.getItem(entry.action.itemId)) : null);
                     action = {
                         subject: resolveRef(entry.action.subjectRef) || battler,
                         target: resolveRef(entry.action.targetRef),

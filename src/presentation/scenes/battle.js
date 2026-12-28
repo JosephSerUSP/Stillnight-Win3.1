@@ -7,6 +7,7 @@ import { BattleAdapter } from "../../adapters/battle_adapter.js";
 import { EncounterAdapter } from "../../adapters/encounter_adapter.js";
 import { Registry } from "../../engine/data/registry.js";
 import { RunSystem } from "../../engine/systems/run.js";
+import { rng } from "../../core/rng.js";
 import { selectBattleScreen } from "../selectors/battle.js";
 import { selectInventory } from "../selectors/inventory.js";
 import { selectPartyHUD } from "../selectors/party.js";
@@ -31,7 +32,10 @@ export class Scene_Battle extends Scene_Base {
     // NEW: Bridge DataManager to Registry
     this.populateRegistry(dataManager);
 
-    this.battleSystem = new BattleSystem();
+    this.battleSystem = new BattleSystem({
+        rng: session?.rng || rng,
+        content: session?.content || dataManager
+    });
     this.battleManager = new BattleAdapter(party, this.battleSystem, session);
 
     this.windowLayer = windowLayer;
@@ -122,7 +126,10 @@ export class Scene_Battle extends Scene_Base {
     const floor = this.map.floors[this.map.floorIndex];
     const depth = floor.depth;
 
-    const enemies = EncounterAdapter.generateEnemies(floor, this.encounterData, depth, this.dataManager);
+    const enemies = EncounterAdapter.generateEnemies(floor, this.encounterData, depth, this.dataManager, {
+        rng: this.session?.rng,
+        content: this.session?.content
+    });
     this.isBossBattle = enemies.some(enemy => enemy.role === 'Boss');
 
     this.battleManager.setup(enemies, this.tileX, this.tileY, this.isSneakAttack, {
@@ -498,7 +505,7 @@ export class Scene_Battle extends Scene_Base {
             if (event.type === 'use_skill' || event.type === 'use_item') {
                 if (event.item) {
                      const frag = document.createDocumentFragment();
-                     frag.appendChild(document.createTextNode(`${event.battler.name} uses `));
+                     frag.appendChild(document.createTextNode(`${event.battler?.name || 'Player'} uses `));
 
                      // Use 'skill' or 'item' based on type
                      const itemType = event.type === 'use_skill' ? 'skill' : 'item';

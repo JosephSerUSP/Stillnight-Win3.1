@@ -1,5 +1,5 @@
 import { InterpreterState } from "../session/interpreter_state.js";
-import { randInt, random } from "../../core/utils.js";
+import { randInt, random, rng } from "../../core/utils.js";
 import { interpolateText } from "../utils/text_interpolator.js";
 import { TransitionLogic } from "../graph/transition.js";
 
@@ -8,7 +8,8 @@ import { TransitionLogic } from "../graph/transition.js";
  * Pure-ish: Returns side-effect descriptions (GameEvents) instead of calling UI directly.
  */
 export class InterpreterSystem {
-    constructor() {
+    constructor({ rng: rngInstance = rng } = {}) {
+        this.rng = rngInstance;
         // Handlers map command types to logic
         // Signature: (state, command, session) -> GameEvent[] | null
         this._handlers = {
@@ -215,16 +216,18 @@ export class InterpreterSystem {
     }
 
     _handleGiveItem(state, command, session) {
-        if (session.party && session.dataManager) {
+        const items = session.content?.get?.('items') || session.dataManager?.items;
+        if (session.party && items) {
+            const r = session.rng || this.rng;
             let item;
             if (command.itemId) {
-                 item = session.dataManager.items.find(i => i.id === command.itemId);
+                 item = items.find(i => i.id === command.itemId);
             } else if (command.itemType) {
                  const candidates = (command.itemType === 'any' || command.itemType === 'random')
-                     ? session.dataManager.items.filter(i => i.type !== 'key' && i.type !== 'quest')
-                     : session.dataManager.items.filter(i => i.type === command.itemType);
+                     ? items.filter(i => i.type !== 'key' && i.type !== 'quest')
+                     : items.filter(i => i.type === command.itemType);
                  if (candidates.length > 0) {
-                     item = candidates[randInt(0, candidates.length - 1)];
+                     item = candidates[randInt(0, candidates.length - 1, r)];
                  }
             }
 
@@ -320,14 +323,16 @@ export class InterpreterSystem {
     }
 
     _handleRandomEvent(state, command, session) {
-        if (!session.dataManager) return null;
+        const events = session.content?.get?.('events') || session.dataManager?.events;
+        if (!events) return null;
 
         const category = command.category;
-        const candidates = session.dataManager.events.filter(e => e.type === category);
+        const candidates = events.filter(e => e.type === category);
 
         if (candidates.length === 0) return [{ type: 'LOG', text: "Nothing happens." }];
 
-        const chosen = candidates[randInt(0, candidates.length - 1)];
+        const r = session.rng || this.rng;
+        const chosen = candidates[randInt(0, candidates.length - 1, r)];
 
         if (chosen.script) {
             state.push(chosen.script);
@@ -338,8 +343,8 @@ export class InterpreterSystem {
         return null;
     }
 
-    _handleWeightedBranch(state, command, _session) {
-        const roll = random();
+    _handleWeightedBranch(state, command, session) {
+        const roll = random(session?.rng || this.rng);
         let accumulated = 0;
         let selected = null;
 

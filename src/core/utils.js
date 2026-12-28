@@ -6,20 +6,22 @@ export { rng };
 /**
  * Generates a random number between 0 (inclusive) and 1 (exclusive).
  * Replaces Math.random() for deterministic behavior.
+ * @param {import("./rng.js").RNG} [rngInstance=rng] - Optional session RNG instance.
  * @returns {number}
  */
-export function random() {
-    return rng.random();
+export function random(rngInstance = rng) {
+    return (rngInstance || rng).random();
 }
 
 /**
  * Generates a random integer within a given range (inclusive).
  * @param {number} min - The minimum value.
  * @param {number} max - The maximum value.
+ * @param {import("./rng.js").RNG} [rngInstance=rng] - Optional session RNG instance.
  * @returns {number} The random integer.
  */
-export function randInt(min, max) {
-  return rng.nextInt(min, max);
+export function randInt(min, max, rngInstance = rng) {
+  return (rngInstance || rng).nextInt(min, max);
 }
 
 /**
@@ -36,22 +38,25 @@ export function cloneItem(item) {
  * Probabilistically rounds a floating point number.
  * For example, 1.25 becomes 1 (75% chance) or 2 (25% chance).
  * @param {number} value - The value to round.
+ * @param {import("./rng.js").RNG} [rngInstance=rng] - Optional session RNG instance.
  * @returns {number} The rounded integer.
  */
-export function probabilisticRound(value) {
+export function probabilisticRound(value, rngInstance = rng) {
     const floor = Math.floor(value);
     const fraction = value - floor;
-    return rng.random() < fraction ? floor + 1 : floor;
+    return (rngInstance || rng).random() < fraction ? floor + 1 : floor;
 }
 
 /**
  * Shuffles an array in place using the Fisher-Yates shuffle algorithm.
  * @param {Array} arr - The array to shuffle.
+ * @param {import("./rng.js").RNG} [rngInstance=rng] - Optional session RNG instance.
  * @returns {Array} The shuffled array.
  */
-export function shuffleArray(arr) {
+export function shuffleArray(arr, rngInstance = rng) {
+  const r = rngInstance || rng;
   for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(rng.random() * (i + 1));
+    const j = Math.floor(r.random() * (i + 1));
     [arr[i], arr[j]] = [arr[j], arr[i]];
   }
   return arr;
@@ -133,12 +138,13 @@ export function getIconStyle(iconId) {
 /**
  * Picks an element from an array based on weight.
  * @param {Array} options - Array of objects with a 'weight' property.
+ * @param {import("./rng.js").RNG} [rngInstance=rng] - Optional session RNG instance.
  * @returns {Object|null} The selected object.
  */
-export function pickWeighted(options) {
+export function pickWeighted(options, rngInstance = rng) {
   if (!options || options.length === 0) return null;
   const totalWeight = options.reduce((sum, opt) => sum + (opt.weight ?? 1), 0);
-  let r = rng.random() * totalWeight;
+  let r = (rngInstance || rng).random() * totalWeight;
   for (const opt of options) {
     const w = opt.weight ?? 1;
     if (w <= 0) continue;
